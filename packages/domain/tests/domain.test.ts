@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   applySafeXp,
   BADGES_CATALOG,
+  computeExitTime,
   computeNitroxModM,
   computeSacRateLMin,
   DEV_ACCOUNTS,
   evaluateNewBadges,
   generateDevDiverDives,
   generateDevStamps,
+  getAllUniqueSpecies,
+  getWorldCountries,
   validateStampIssue,
   WORLD_DIVE_REGIONS,
   WORLD_LANGUAGES,
@@ -132,30 +135,47 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
 });
 
 describe('Custom Badges & Tour/Gear Seed Integrity', () => {
-  it('defines 18 badges with distinct iconKey values', () => {
-    expect(BADGES_CATALOG).toHaveLength(18);
+  it('defines 27 badges including monthly, yearly, and rare limited-time mission badges', () => {
+    expect(BADGES_CATALOG).toHaveLength(27);
+    expect(BADGES_CATALOG.filter((b) => b.tier === 'limited').length).toBeGreaterThanOrEqual(3);
+    expect(BADGES_CATALOG.filter((b) => b.tier === 'monthly').length).toBeGreaterThanOrEqual(4);
+    expect(BADGES_CATALOG.filter((b) => b.tier === 'yearly').length).toBeGreaterThanOrEqual(2);
     expect(new Set(BADGES_CATALOG.map((b) => b.iconKey)).size).toBe(18);
   });
 
-  it('groups 150 dives into 6 tours with scuba gear and nitrox metadata', () => {
+  it('groups 150 dives into 6 tours with scuba gear, demo photos, diver avatar, and auto exitTime', () => {
     const dives = generateDevDiverDives();
     const tours = new Set(dives.map((d) => d.tourId));
     expect(tours.size).toBe(6);
+    expect(DEV_ACCOUNTS.diver.avatarUrl).toBe('/demo/diver-avatar.webp');
+    const photoDives = dives.filter((d) => Boolean(d.photoPreviewUrl));
+    expect(photoDives).toHaveLength(6);
     const sampleScuba = dives.find((d) => d.mode === 'scuba')!;
     expect(sampleScuba.suit).toBeTruthy();
     expect(sampleScuba.gasMix).toBeTruthy();
     expect(sampleScuba.startBar).toBeGreaterThan(0);
+    expect(sampleScuba.exitTime).toMatch(/^\d{2}:\d{2}$/);
   });
 });
 
 describe('World Dive Atlas, 16-Language i18n & Pro Scuba Utilities', () => {
-  it('provides 12 global dive regions with ecosystems, sites, species, and resorts', () => {
-    expect(WORLD_DIVE_REGIONS).toHaveLength(12);
+  it('provides 25+ global dive regions across 18+ countries with sites, species icons, and resorts', () => {
+    expect(WORLD_DIVE_REGIONS.length).toBeGreaterThanOrEqual(25);
+    expect(getWorldCountries().length).toBeGreaterThanOrEqual(18);
+    expect(getAllUniqueSpecies().length).toBeGreaterThanOrEqual(20);
     for (const r of WORLD_DIVE_REGIONS) {
       expect(r.sites.length).toBeGreaterThanOrEqual(2);
       expect(r.species.length).toBeGreaterThanOrEqual(3);
       expect(r.resorts.length).toBeGreaterThanOrEqual(1);
+      for (const sp of r.species) {
+        expect(sp.iconKey).toBeTruthy();
+      }
     }
+  });
+
+  it('computes automatic exit time from entry time and dive duration including midnight rollover', () => {
+    expect(computeExitTime('09:15', 47)).toBe('10:02');
+    expect(computeExitTime('23:40', 40)).toBe('00:20');
   });
 
   it('supports 16 world languages with ko and en as primary', () => {

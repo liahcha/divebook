@@ -1,3 +1,4 @@
+import { computeExitTime } from './world-dive-db';
 import type {
   DevAccountProfile,
   DiveRecord,
@@ -22,6 +23,7 @@ export const DEV_ACCOUNTS: Record<'diver' | 'instructor' | 'resort', DevAccountP
     email: 'dev.diver@divebook.app',
     displayName: '지원 (Dev 다이버)',
     handle: '@jiwon_dev',
+    avatarUrl: '/demo/diver-avatar.webp',
     bio: '만타와 연산호를 사랑하는 스쿠버 & 프리다이버',
     certNumber: 'PADI-26018492',
     language: 'ko',
@@ -227,10 +229,19 @@ const SPECIES_SETS = [
 const FREEDIVE_DISCIPLINES: FreediveDiscipline[] = ['CWT', 'FIM', 'STA', 'DYN'];
 const COMPUTERS = ['Shearwater Perdix 2', 'Suunto D5', 'Garmin Descent Mk3', undefined];
 
+const DEMO_PHOTOS: Record<number, string> = {
+  0: '/demo/dive-freedive.webp',
+  1: '/demo/dive-manta.webp',
+  2: '/demo/dive-turtle.webp',
+  3: '/demo/dive-jeju-coral.webp',
+  4: '/demo/dive-palau-sharks.webp',
+  5: '/demo/dive-sardines.webp',
+};
+
 /**
  * Generates deterministic 150 realistic dives grouped cleanly into 6 real Tours:
  * - 100 Scuba dives + 50 Freedive sessions
- * - Realistic gear, Nitrox (EAN32/Air), start/end bar, entry type, safety stop, and visual photo themes.
+ * - Includes 6 real editorial underwater photos on the newest logs & automatic exitTime.
  */
 export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0)): DiveRecord[] {
   const dives: DiveRecord[] = [];
@@ -272,6 +283,8 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
       if (i === 9 || i === 27) buddyPresent = false;
     }
 
+    const entryTime = i % 2 === 0 ? '09:15' : '13:30';
+    const exitTime = computeExitTime(entryTime, durationMin);
     const compModel = COMPUTERS[i % COMPUTERS.length];
     const pad = String(num).padStart(4, '0');
     dives.push({
@@ -289,7 +302,8 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
       lng: siteInfo.lng,
       accuracyM: 5 + (i % 6),
       date,
-      entryTime: i % 2 === 0 ? '09:15' : '13:30',
+      entryTime,
+      exitTime,
       timestampMs,
       depthM,
       avgDepthM,
@@ -311,6 +325,7 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
       moods: MOOD_SETS[i % MOOD_SETS.length],
       species: mode === 'scuba' ? SPECIES_SETS[i % SPECIES_SETS.length] : ['Green turtle'],
       photoKeys: [],
+      photoPreviewUrl: DEMO_PHOTOS[i],
       photoTheme: siteInfo.theme,
       liked: i % 4 === 0,
       source: compModel ? 'computer' : 'manual',

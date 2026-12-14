@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { translateUi, type DiveRecord } from '@divebook/domain';
+import { computeExitTime, getWorldCountries, translateUi, type DiveRecord } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { BubuSvg } from '../../components/BubuSvg';
+import { SpeciesIcon } from '../../components/SpeciesIcon';
 
 interface InstaFeedScreenProps {
   dives: DiveRecord[];
@@ -66,12 +67,49 @@ export function InstaFeedScreen({
 }: InstaFeedScreenProps) {
   const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
   const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'freedive'>('all');
+  const [countryFilter, setCountryFilter] = useState<string>('ALL');
+  const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [limit, setLimit] = useState(18);
 
   const ui = (k: string) => translateUi(locale, k);
+  const worldCountries = useMemo(() => getWorldCountries(), []);
+  const countryNameMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of worldCountries) m.set(c.countryCode, locale === 'ko' ? c.countryKo : c.countryEn);
+    return m;
+  }, [worldCountries, locale]);
+
+  const loggedCountries = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of dives) counts.set(d.country, (counts.get(d.country) ?? 0) + 1);
+    return Array.from(counts.entries())
+      .map(([code, count]) => ({ code, name: countryNameMap.get(code) ?? code, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [dives, countryNameMap]);
+
+  const loggedRegions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of dives) {
+      if (countryFilter !== 'ALL' && d.country !== countryFilter) continue;
+      counts.set(d.region, (counts.get(d.region) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([region, count]) => ({ region, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [dives, countryFilter]);
+
   const scubaCount = useMemo(() => dives.filter((d) => d.mode === 'scuba').length, [dives]);
   const fdCount = useMemo(() => dives.filter((d) => d.mode === 'freedive').length, [dives]);
-  const filtered = useMemo(() => (modeFilter === 'all' ? dives : dives.filter((d) => d.mode === modeFilter)), [dives, modeFilter]);
+  const filtered = useMemo(
+    () =>
+      dives.filter((d) => {
+        if (modeFilter !== 'all' && d.mode !== modeFilter) return false;
+        if (countryFilter !== 'ALL' && d.country !== countryFilter) return false;
+        if (regionFilter !== 'ALL' && d.region !== regionFilter) return false;
+        return true;
+      }),
+    [dives, modeFilter, countryFilter, regionFilter],
+  );
   const visible = filtered.slice(0, limit);
 
   return (
@@ -143,7 +181,7 @@ export function InstaFeedScreen({
       </div>
 
       {/* Mode Filters */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8, overflowX: 'auto' }}>
         {([
           ['all', `전체 (${dives.length})`, null],
           ['scuba', `스쿠버 (${scubaCount})`, 'scuba'],
@@ -167,6 +205,45 @@ export function InstaFeedScreen({
             <span>{label}</span>
           </button>
         ))}
+      </div>
+
+      {/* Country & Region Filter Bar */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 12 }}>
+        <select
+          className="input-box"
+          style={{ minHeight: 40, fontSize: 12, padding: '0 10px' }}
+          aria-label="국가별 필터"
+          value={countryFilter}
+          onChange={(e) => {
+            setCountryFilter(e.target.value);
+            setRegionFilter('ALL');
+            setLimit(18);
+          }}
+        >
+          <option value="ALL">국가 전체 ({loggedCountries.length}개국)</option>
+          {loggedCountries.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name} ({c.count})
+            </option>
+          ))}
+        </select>
+        <select
+          className="input-box"
+          style={{ minHeight: 40, fontSize: 12, padding: '0 10px' }}
+          aria-label="지역별 필터"
+          value={regionFilter}
+          onChange={(e) => {
+            setRegionFilter(e.target.value);
+            setLimit(18);
+          }}
+        >
+          <option value="ALL">지역 전체 ({loggedRegions.length}곳)</option>
+          {loggedRegions.map((r) => (
+            <option key={r.region} value={r.region}>
+              {r.region} ({r.count})
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* 1. Stories Full-Bleed Visual Stream */}
@@ -197,7 +274,14 @@ export function InstaFeedScreen({
                     </button>
                   </div>
                 </div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>{d.date}</span>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>{d.date}</div>
+                  {d.entryTime && (
+                    <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-primary-deep)' }}>
+                      {d.entryTime}→{d.exitTime || computeExitTime(d.entryTime, d.durationMin)}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div
@@ -278,7 +362,21 @@ export function InstaFeedScreen({
 
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--c-primary-deep)', fontWeight: 700, alignItems: 'center' }}>
                   {d.species.map((sp) => (
-                    <span key={sp}>#{sp.replace(/\s+/g, '')}</span>
+                    <span
+                      key={sp}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '2px 8px 2px 4px',
+                        borderRadius: 99,
+                        background: 'var(--c-primary-soft)',
+                        fontSize: 11,
+                      }}
+                    >
+                      <SpeciesIcon speciesName={sp} size={16} />
+                      <span>{sp}</span>
+                    </span>
                   ))}
                   {d.computerModel && (
                     <span style={{ color: 'var(--c-text-sub)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>

@@ -141,6 +141,7 @@ body {
   grid-template-columns: 1fr 1fr 64px 1fr 1fr;
   align-items: center;
   padding: 4px 8px 12px;
+  z-index: 25;
 }
 .tab-btn {
   border: none;

@@ -1,16 +1,17 @@
-import type { BadgeIconKey } from '@divebook/domain';
+import type { BadgeIconKey, BadgeTier } from '@divebook/domain';
 
 interface BadgeIconProps {
   iconKey: BadgeIconKey;
   accent?: string;
   size?: number;
   locked?: boolean;
+  tier?: BadgeTier;
 }
 
 /**
- * 18 distinct flat-vector ocean badge emblems adhering to the Pastel Ocean + Craft palette.
+ * 18 distinct flat-vector ocean badge emblems with tier frames (standard / monthly / yearly / limited).
  */
-export function BadgeIcon({ iconKey, accent = '#14C7AB', size = 56, locked = false }: BadgeIconProps) {
+export function BadgeIcon({ iconKey, accent = '#14C7AB', size = 56, locked = false, tier = 'standard' }: BadgeIconProps) {
   const bg = locked ? '#E3EEF2' : accent;
   const fg = locked ? '#6F8B98' : '#FFFFFF';
   const sub = locked ? '#B0C1C9' : '#FFF3DF';
@@ -181,14 +182,26 @@ export function BadgeIcon({ iconKey, accent = '#14C7AB', size = 56, locked = fal
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`Badge ${iconKey}`}>
       <defs>
-        <linearGradient id={`bg-${iconKey}-${locked ? 'l' : 'u'}`} x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`bg-${iconKey}-${tier}-${locked ? 'l' : 'u'}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor={bg} />
-          <stop offset="100%" stopColor={bg} stopOpacity="0.82" />
+          <stop offset="100%" stopColor={tier === 'limited' && !locked ? '#FFB02E' : bg} stopOpacity={tier === 'limited' ? '0.92' : '0.82'} />
         </linearGradient>
       </defs>
-      <rect x="4" y="4" width="56" height="56" rx="18" fill={`url(#bg-${iconKey}-${locked ? 'l' : 'u'})`} />
-      <rect x="8" y="8" width="48" height="48" rx="14" fill="none" stroke="#FFFFFF" strokeOpacity={locked ? 0.35 : 0.28} strokeWidth="1.5" />
+      {tier === 'limited' && !locked && (
+        <rect x="1.5" y="1.5" width="61" height="61" rx="20" fill="none" stroke="#FFB02E" strokeWidth="2.4" strokeDasharray="5 3" />
+      )}
+      {tier === 'yearly' && !locked && (
+        <rect x="2" y="2" width="60" height="60" rx="19.5" fill="none" stroke="#D98E1B" strokeWidth="2.2" />
+      )}
+      <rect x="4" y="4" width="56" height="56" rx="18" fill={`url(#bg-${iconKey}-${tier}-${locked ? 'l' : 'u'})`} />
+      <rect x="8" y="8" width="48" height="48" rx="14" fill="none" stroke="#FFFFFF" strokeOpacity={locked ? 0.35 : 0.32} strokeWidth="1.5" />
       {renderGlyph()}
+      {tier === 'limited' && !locked && (
+        <circle cx="52" cy="12" r="5" fill="#FFB02E" stroke="#FFFFFF" strokeWidth="1.5" />
+      )}
+      {tier === 'monthly' && !locked && (
+        <rect x="22" y="4" width="20" height="5" rx="2.5" fill="#FFFFFF" opacity="0.85" />
+      )}
     </svg>
   );
 }

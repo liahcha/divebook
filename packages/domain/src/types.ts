@@ -91,6 +91,7 @@ export interface DiveRecord {
   accuracyM: number;
   date: string;
   entryTime?: string;
+  exitTime?: string;
   timestampMs: number;
   depthM: number;
   avgDepthM?: number;

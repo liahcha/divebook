@@ -28,8 +28,9 @@ export const UI_LABELS: Record<string, Record<string, string>> = {
   ko: {
     'nav.feed': '로그 피드',
     'nav.world': '월드맵',
+    'nav.species': '생물 도감',
     'nav.stamps': '도장',
-    'nav.issue': '발급',
+    'nav.issue': '강사 콘솔',
     'nav.resort': '리조트',
     'nav.bubu': 'Bubu',
     'feed.stories': '스토리 뷰',
@@ -53,8 +54,9 @@ export const UI_LABELS: Record<string, Record<string, string>> = {
   en: {
     'nav.feed': 'Feed',
     'nav.world': 'World Map',
+    'nav.species': 'Marine Life',
     'nav.stamps': 'Stamps',
-    'nav.issue': 'Issue',
+    'nav.issue': 'Instructor',
     'nav.resort': 'Resort',
     'nav.bubu': 'Bubu',
     'feed.stories': 'Stories',

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  computeExitTime,
   computeNitroxModM,
   computeSacRateLMin,
   findRegionForSiteOrName,
+  getWorldCountries,
   translateUi,
   WORLD_DIVE_REGIONS,
   type DiveMode,
@@ -12,6 +14,7 @@ import {
   type UserDiveSettings,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
+import { SpeciesIcon } from '../../components/SpeciesIcon';
 import { fetchLatestDiveFromComputer, type ImportedComputerDive } from '../../lib/dive-computer';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
 
@@ -99,8 +102,22 @@ export function ScubaLogComposer({
   const [source, setSource] = useState<'manual' | 'computer'>('manual');
   const [computerModel, setComputerModel] = useState<string | undefined>(undefined);
 
-  // Regional Species Recommendations + Manual Species Input
-  const matchedRegion = useMemo(() => findRegionForSiteOrName(region) ?? findRegionForSiteOrName(site) ?? WORLD_DIVE_REGIONS[0], [region, site]);
+  // Country -> Region -> Site cascading selector + Regional Species
+  const worldCountries = useMemo(() => getWorldCountries(), []);
+  const regionsInCountry = useMemo(() => {
+    const list = WORLD_DIVE_REGIONS.filter((r) => r.countryCode === country);
+    return list.length > 0 ? list : WORLD_DIVE_REGIONS;
+  }, [country]);
+  const matchedRegion = useMemo(
+    () =>
+      regionsInCountry.find((r) => r.nameEn.toLowerCase() === region.toLowerCase() || r.nameKo === region) ??
+      findRegionForSiteOrName(region) ??
+      findRegionForSiteOrName(site) ??
+      regionsInCountry[0] ??
+      WORLD_DIVE_REGIONS[0],
+    [regionsInCountry, region, site],
+  );
+  const autoExitTime = useMemo(() => computeExitTime(entryTime, Number(durationMin) || 0), [entryTime, durationMin]);
   const [species, setSpecies] = useState<string[]>([]);
   const [manualSpeciesInput, setManualSpeciesInput] = useState('');
 
@@ -247,6 +264,7 @@ export function ScubaLogComposer({
           accuracyM: 6,
           date,
           entryTime,
+          exitTime: autoExitTime || undefined,
           timestampMs: Date.now(),
           depthM: Number(depthM) || 18,
           avgDepthM: Number(avgDepthM) || undefined,
@@ -342,11 +360,11 @@ export function ScubaLogComposer({
         </button>
       </div>
 
-      {/* 3. 투어 & 포인트 정보 */}
+      {/* 3. 투어 · 국가 · 지역 · 포인트 (시간은 핵심 데이터로 이동) */}
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
           <AppIcon name="pin" size={16} color="#0D9E88" />
-          <span>투어 · 지역 · 포인트</span>
+          <span>투어 · 국가 · 지역 · 포인트</span>
         </div>
         <select
           value={creatingNewTour ? '__new__' : tourId}
@@ -366,31 +384,76 @@ export function ScubaLogComposer({
         )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
-          <select
-            className="input-box"
-            value={matchedRegion.id}
-            onChange={(e) => {
-              const r = WORLD_DIVE_REGIONS.find((x) => x.id === e.target.value);
-              if (r) {
-                setRegion(r.nameEn);
-                setCountry(r.countryCode);
-                if (r.sites[0]) setSite(r.sites[0].name);
-              }
-            }}
-          >
-            {WORLD_DIVE_REGIONS.map((r) => (
-              <option key={r.id} value={r.id}>{r.nameKo} ({r.countryCode})</option>
-            ))}
-          </select>
-          <input className="input-box" placeholder="포인트명" value={site} onChange={(e) => setSite(e.target.value)} required />
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>국가</div>
+            <select
+              className="input-box"
+              value={country}
+              onChange={(e) => {
+                const code = e.target.value;
+                setCountry(code);
+                const firstRegion = WORLD_DIVE_REGIONS.find((r) => r.countryCode === code);
+                if (firstRegion) {
+                  setRegion(firstRegion.nameEn);
+                  if (firstRegion.sites[0]) setSite(firstRegion.sites[0].name);
+                }
+              }}
+            >
+              {worldCountries.map((c) => (
+                <option key={c.countryCode} value={c.countryCode}>
+                  {locale === 'ko' ? c.countryKo : c.countryEn} ({c.countryCode})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>지역 (자동 스크래치 연동)</div>
+            <select
+              className="input-box"
+              value={matchedRegion.id}
+              onChange={(e) => {
+                const r = WORLD_DIVE_REGIONS.find((x) => x.id === e.target.value);
+                if (r) {
+                  setRegion(r.nameEn);
+                  setCountry(r.countryCode);
+                  if (r.sites[0]) setSite(r.sites[0].name);
+                }
+              }}
+            >
+              {regionsInCountry.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {locale === 'ko' ? r.nameKo : r.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <input type="date" className="input-box" value={date} onChange={(e) => setDate(e.target.value)} />
-          <input type="time" className="input-box" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} />
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 8 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>다이브 포인트</div>
+            <input
+              list="dive-site-suggestions"
+              className="input-box"
+              placeholder="포인트명 선택 또는 입력"
+              value={site}
+              onChange={(e) => setSite(e.target.value)}
+              required
+            />
+            <datalist id="dive-site-suggestions">
+              {matchedRegion.sites.map((s) => (
+                <option key={s.slug} value={s.name} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>다이빙 날짜</div>
+            <input type="date" className="input-box" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
         </div>
       </div>
 
-      {/* 4. 핵심 다이빙 수치 + 실시간 SAC/MOD 참고 지표 */}
+      {/* 4. 핵심 다이빙 수치 + 입수시간 & 자동 출수시간 + SAC/RMV */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
@@ -402,7 +465,26 @@ export function ScubaLogComposer({
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 8 }}>
+        {/* 입수 시간 + 다이브타임 (출수 시간은 자동 계산되어 로그에 기록됨) */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>입수 시간</div>
+            <input type="time" className="input-box" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} required />
+          </div>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)' }}>다이브타임 (분)</span>
+              {autoExitTime && (
+                <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-primary-deep)' }}>
+                  출수 {autoExitTime} 자동
+                </span>
+              )}
+            </div>
+            <input type="number" className="input-box" value={durationMin} onChange={(e) => setDurationMin(e.target.value)} required />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 8 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>최대 수심 (m)</div>
             <input type="number" step="0.1" className="input-box" value={depthM} onChange={(e) => setDepthM(e.target.value)} required />
@@ -410,10 +492,6 @@ export function ScubaLogComposer({
           <div>
             <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>평균 수심 (m)</div>
             <input type="number" step="0.1" className="input-box" value={avgDepthM} onChange={(e) => setAvgDepthM(e.target.value)} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>다이브타임 (분)</div>
-            <input type="number" className="input-box" value={durationMin} onChange={(e) => setDurationMin(e.target.value)} required />
           </div>
         </div>
 
@@ -572,7 +650,8 @@ export function ScubaLogComposer({
                   )
                 }
                 style={{
-                  minHeight: 38,
+                  minHeight: 40,
+                  padding: '4px 10px 4px 6px',
                   cursor: 'pointer',
                   border: '1.5px solid',
                   borderColor: picked ? 'var(--c-primary)' : 'var(--c-border)',
@@ -580,8 +659,9 @@ export function ScubaLogComposer({
                   color: 'var(--c-text)',
                 }}
               >
-                {picked && <AppIcon name="check" size={12} color="#0D9E88" />}
+                <SpeciesIcon iconKey={sp.iconKey} size={22} />
                 <span>{label}</span>
+                {picked && <AppIcon name="check" size={12} color="#0D9E88" />}
               </button>
             );
           })}
@@ -613,10 +693,11 @@ export function ScubaLogComposer({
                 key={sp}
                 type="button"
                 className="pill"
-                style={{ border: 'none', cursor: 'pointer', background: '#17323D', color: '#fff' }}
+                style={{ border: 'none', cursor: 'pointer', background: '#17323D', color: '#fff', padding: '4px 10px 4px 5px' }}
                 onClick={() => setSpecies((prev) => prev.filter((x) => x !== sp))}
               >
-                {sp} ×
+                <SpeciesIcon speciesName={sp} size={18} />
+                <span>{sp} ×</span>
               </button>
             ))}
           </div>

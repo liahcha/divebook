@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   applySafeXp,
   BADGES_CATALOG,
+  computeExitTime,
   computeSacRateLMin,
   DEFAULT_USER_DIVE_SETTINGS,
   DEV_INSTRUCTOR_STAMP_DESIGN,
@@ -26,6 +27,7 @@ import { AppIcon } from './components/AppIcon';
 import { BadgeIcon } from './components/BadgeIcon';
 import { BubuSvg, FriendSvg } from './components/BubuSvg';
 import { DepthProfileChart } from './components/DepthProfileChart';
+import { SpeciesIcon } from './components/SpeciesIcon';
 import { StampSvg } from './components/StampSvg';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { InstaFeedScreen } from './features/logbook/InstaFeedScreen';
@@ -33,6 +35,7 @@ import { ScubaLogComposer } from './features/logbook/ScubaLogComposer';
 import { TourViews } from './features/logbook/TourViews';
 import { ResortPartnerScreen } from './features/resort/ResortPartnerScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
+import { MarineLifeGuideScreen } from './features/species/MarineLifeGuideScreen';
 import { WorldScratchMapScreen } from './features/world/WorldScratchMapScreen';
 import {
   loadStoredSession,
@@ -54,6 +57,7 @@ import { loadUserDiveSettings, saveUserDiveSettings } from './lib/user-settings'
 type TabKey =
   | 'feed'
   | 'world'
+  | 'species'
   | 'tours'
   | 'detail'
   | 'log'
@@ -102,6 +106,8 @@ export function App() {
   const [queueCount, setQueueCount] = useState(0);
   const [selectedDiveId, setSelectedDiveId] = useState<string | null>(null);
   const [selectedTourId, setSelectedTourId] = useState<string | null>(null);
+  const [worldFocusRegionId, setWorldFocusRegionId] = useState<string | null>(null);
+  const [inlineQrInput, setInlineQrInput] = useState('');
   const [accountModal, setAccountModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [workerStatus, setWorkerStatus] = useState<string>('Edge');
@@ -209,17 +215,42 @@ export function App() {
   }, [freediveLogs]);
 
   const earnedBadgeCodes = useMemo(() => {
-    const set = new Set<string>(['first_dive', 'quiz_streak_7', 'streak_log_4w', 'cleanup_1']);
-    if (dives.length >= 10) set.add('dives_10');
+    const set = new Set<string>(['first_dive', 'quiz_streak_7', 'streak_log_4w', 'cleanup_1', 'limit_2026_12_eco']);
+    const distinctSpecies = new Set(dives.flatMap((d) => d.species));
+    const distinctCountries = new Set(dives.map((d) => d.country));
+    const distinctTours = new Set(dives.map((d) => d.tourId));
+    const photoCount = dives.filter((d) => Boolean(d.photoPreviewUrl)).length;
+    const issuedStamps = stamps.filter((s) => s.state === 'issued');
+    const issuerCounts = new Map<string, number>();
+    for (const s of issuedStamps) issuerCounts.set(s.issuer, (issuerCounts.get(s.issuer) ?? 0) + 1);
+    const maxSameIssuer = Math.max(0, ...issuerCounts.values());
+
+    if (dives.length >= 1) set.add('month_2026_12');
+    if (dives.length >= 10) {
+      set.add('dives_10');
+      set.add('story_10');
+      set.add('month_2026_10');
+    }
+    if (dives.length >= 20) set.add('month_2026_08');
     if (dives.length >= 50) set.add('dives_50');
     if (dives.length >= 100) set.add('dives_100');
-    if (dives.some((d) => d.species.includes('Reef manta ray'))) set.add('big5_manta');
+    if (distinctTours.size >= 2) set.add('month_2026_05');
+    if (distinctTours.size >= 3) set.add('liveaboard_first');
+    if (distinctCountries.size >= 3) set.add('year_2026_explorer');
+    if (distinctSpecies.size >= 6) set.add('year_2026_archivist');
+    if (distinctSpecies.size >= 10) set.add('species_10');
+    if (photoCount >= 2) set.add('limit_2026_12_journal');
+    if (photoCount >= 10) set.add('photo_10');
+    if (dives.some((d) => d.species.includes('Reef manta ray'))) {
+      set.add('big5_manta');
+      set.add('limit_2026_12_manta');
+    }
     if (dives.some((d) => d.species.includes('Green turtle'))) set.add('big5_turtle');
     if (dives.some((d) => d.species.includes('Oceanic sunfish'))) set.add('big5_mola');
-    if (stamps.length >= 1) set.add('stamp_first');
-    if (new Set(stamps.map((s) => s.country)).size >= 3) set.add('stamp_countries_3');
-    if (dives.length >= 10) set.add('story_10');
-    if (new Set(dives.map((d) => d.tourId)).size >= 3) set.add('liveaboard_first');
+    if (issuedStamps.length >= 1) set.add('stamp_first');
+    if (issuerCounts.size >= 5) set.add('stamp_instructors_5');
+    if (new Set(issuedStamps.map((s) => s.country)).size >= 3) set.add('stamp_countries_3');
+    if (maxSameIssuer >= 10) set.add('stamp_loyal_10');
     return set;
   }, [dives, stamps]);
 
@@ -342,6 +373,66 @@ export function App() {
     await localDb.stampRequests.update(id, { state: nextState });
     await refreshLocal(profile.id);
     showToast(nextState === 'approved' ? '도장을 발급 승인했어요! (+감사로그 R10)' : '요청을 거절했어요.');
+  }
+
+  async function handleRequestTourInstructorStamp(dive: DiveRecord) {
+    const req: StampRequestRecord = {
+      id: `rq-${Date.now().toString(36)}`,
+      fromName: profile.displayName,
+      fromHandle: profile.handle,
+      diveId: dive.id,
+      site: dive.site,
+      date: dive.date,
+      state: 'pending',
+    };
+    await localDb.stampRequests.add(req);
+    await refreshLocal(profile.id);
+    showToast(`${dive.tourName} 함께 투어한 강사님께 도장을 요청했어요!`);
+  }
+
+  async function handleClaimInlineTourStamp(dive: DiveRecord) {
+    const now = Date.now();
+    const res = validateStampIssue({
+      dive: { id: dive.id, timestampMs: now - 1_800_000, lat: dive.lat, lng: dive.lng },
+      issuer: { id: 'inst-daniel', instructorVerified: true, approvedAtMs: now - 60 * 86_400_000 },
+      recipientId: profile.id,
+      method: 'qr',
+      nowMs: now,
+      issuerGeo: { lat: dive.lat, lng: dive.lng },
+      existingStamps: stamps.map((s) => ({ diveId: s.diveId, issuerId: 'inst-daniel', state: s.state })),
+      recentIssues: { last24h: 4, last1h: 1 },
+      locale,
+    });
+    if (!res.ok) {
+      showToast(`${res.code}: ${res.msg}`);
+      return;
+    }
+    const newStamp: StampRecord = {
+      id: `st-${now.toString(36)}`,
+      ownerId: profile.id,
+      diveId: dive.id,
+      type: 'instructor',
+      issuer: stampDesign.topText || 'Daniel K.',
+      agency: 'SSI',
+      level: 'Instructor',
+      site: dive.site,
+      country: dive.country,
+      date: dive.date,
+      issuedAtMs: now,
+      ink: stampDesign.ink,
+      emblem: stampDesign.emblem,
+      shape: stampDesign.shape,
+      border: stampDesign.border,
+      state: 'issued',
+      message: `${dive.tourName} 멋진 다이빙 함께해서 반가웠어요!`,
+    };
+    await localDb.stamps.add(newStamp);
+    await localDb.dives.update(dive.id, { stampIds: [...dive.stampIds, newStamp.id] });
+    const xpRes = applySafeXp(xp, 25, 'instructor_stamp');
+    if (xpRes.ok) setXp(xpRes.xp);
+    setInlineQrInput('');
+    await refreshLocal(profile.id);
+    showToast(t('stamp.got', { issuer: newStamp.issuer }));
   }
 
   const visibleBadges =
@@ -485,9 +576,9 @@ export function App() {
         {/* 2. WORLD SCRATCH MAP & GLOBAL RESORT/ECOSYSTEM ATLAS */}
         {tab === 'world' && (
           <WorldScratchMapScreen
-            userId={profile.id}
             locale={locale}
             dives={dives}
+            initialRegionId={worldFocusRegionId}
             onStartLogAtSite={(r: WorldDiveRegion, s: GlobalDiveSite) => {
               setComposerContext({
                 site: s.name,
@@ -498,6 +589,18 @@ export function App() {
               setTab('log');
             }}
             onToast={showToast}
+          />
+        )}
+
+        {/* 2B. MOCHI MARINE LIFE ENCYCLOPEDIA (Replaces Diver Stamp Tab) */}
+        {tab === 'species' && (
+          <MarineLifeGuideScreen
+            locale={locale}
+            dives={dives}
+            onJumpToRegion={(rId) => {
+              setWorldFocusRegionId(rId);
+              setTab('world');
+            }}
           />
         )}
 
@@ -529,14 +632,21 @@ export function App() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => { setSelectedTourId(selectedDive.tourId); setTab('tours'); }}
-              className="pill"
-              style={{ border: 'none', cursor: 'pointer', marginBottom: 10 }}
-            >
-              <AppIcon name="trips" size={13} /> {selectedDive.tourName}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              <button
+                type="button"
+                onClick={() => { setSelectedTourId(selectedDive.tourId); setTab('tours'); }}
+                className="pill"
+                style={{ border: 'none', cursor: 'pointer' }}
+              >
+                <AppIcon name="trips" size={13} /> {selectedDive.tourName}
+              </button>
+              {selectedDive.entryTime && (
+                <span className="pill" style={{ background: detailDark ? '#1A2B38' : '#FFFDF8', color: detailDark ? '#EAF1F6' : '#372F26', border: '1px solid var(--p-border)' }}>
+                  입수 {selectedDive.entryTime} → 출수 {selectedDive.exitTime || computeExitTime(selectedDive.entryTime, selectedDive.durationMin)}
+                </span>
+              )}
+            </div>
 
             {selectedDive.photoPreviewUrl && (
               <img src={selectedDive.photoPreviewUrl} alt={selectedDive.site} style={{ width: '100%', borderRadius: 14, maxHeight: 220, objectFit: 'cover', marginBottom: 10 }} />
@@ -571,13 +681,104 @@ export function App() {
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
                 {selectedDive.species.map((sp) => (
-                  <span key={sp} className="pill"><AppIcon name="species" size={12} /> {sp}</span>
+                  <span key={sp} className="pill" style={{ padding: '3px 9px 3px 5px' }}>
+                    <SpeciesIcon speciesName={sp} size={18} /> {sp}
+                  </span>
                 ))}
                 {selectedDive.computerModel && (
                   <span className="pill"><AppIcon name="computer" size={12} /> {selectedDive.computerModel}</span>
                 )}
               </div>
             </div>
+
+            {/* Tour Instructor Stamp Section (Embedded inside Dive Log) */}
+            {(() => {
+              const diveStamp = stamps.find(
+                (s) => s.diveId === selectedDive.id || selectedDive.stampIds.includes(s.id),
+              );
+              const pendingReq = requests.some((r) => r.diveId === selectedDive.id && r.state === 'pending');
+              return (
+                <div className="card card-paper" style={{ background: detailDark ? 'var(--d-surface)' : 'var(--p-surface)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800 }}>
+                      <AppIcon name="stamp" size={16} color="#C2621F" />
+                      <span>함께 투어한 강사 도장</span>
+                    </div>
+                    {diveStamp && (
+                      <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
+                        {diveStamp.state === 'revoked' ? '회수됨' : '서명 완료'}
+                      </span>
+                    )}
+                  </div>
+
+                  {diveStamp ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ opacity: diveStamp.state === 'revoked' ? 0.45 : 1, filter: diveStamp.state === 'revoked' ? 'grayscale(1)' : 'none' }}>
+                        <StampSvg
+                          design={{
+                            shape: diveStamp.shape,
+                            border: diveStamp.border,
+                            ink: diveStamp.ink,
+                            emblem: diveStamp.emblem,
+                            topText: diveStamp.issuer,
+                            bottomText: `${diveStamp.agency} ${diveStamp.level}`.toUpperCase(),
+                            texture: 2,
+                            signature: true,
+                            sigPath: '',
+                          }}
+                          size={84}
+                        />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 800, fontSize: 14 }}>{diveStamp.issuer}</div>
+                        <div style={{ fontSize: 12, opacity: 0.8 }}>
+                          {diveStamp.agency} {diveStamp.level} · {diveStamp.date}
+                        </div>
+                        {diveStamp.message && (
+                          <div className="handwrite" style={{ fontSize: 14, lineHeight: '20px', marginTop: 4 }}>
+                            “{diveStamp.message}”
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div style={{ fontSize: 12, opacity: 0.82, marginBottom: 8 }}>
+                        이 투어를 함께 진행한 강사님께 로그북 확인 도장을 받으세요.
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                        <input
+                          className="input-box"
+                          style={{ minHeight: 42, fontSize: 13 }}
+                          placeholder="강사 QR/그룹 코드 (예: QR4821)"
+                          value={inlineQrInput}
+                          onChange={(e) => setInlineQrInput(e.target.value.toUpperCase())}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          style={{ minHeight: 42, whiteSpace: 'nowrap' }}
+                          onClick={() => void handleClaimInlineTourStamp(selectedDive)}
+                        >
+                          도장 받기
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-white btn-sm"
+                        style={{ width: '100%', minHeight: 40 }}
+                        disabled={pendingReq}
+                        onClick={() => void handleRequestTourInstructorStamp(selectedDive)}
+                      >
+                        <AppIcon name="stamp" size={14} color="#C2621F" />
+                        <span>{pendingReq ? '투어 강사님께 도장 요청 전송됨' : '함께 투어한 강사님께 도장 요청하기'}</span>
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 10, opacity: 0.72, marginTop: 8 }}>{t('stamp.verify_note')}</div>
+                </div>
+              );
+            })()}
 
             <button
               type="button"
@@ -838,9 +1039,12 @@ export function App() {
                 <span className="pill">{earnedBadgeCodes.size} / {BADGES_CATALOG.length} 획득</span>
               </div>
 
-              <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
+              <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 10 }}>
                 {([
                   ['all', '전체'],
+                  ['limited', '이달의 리미티드'],
+                  ['monthly', '월별'],
+                  ['yearly', '연별'],
                   ['count', '기록'],
                   ['species', '생물'],
                   ['stamp', '도장'],
@@ -857,10 +1061,11 @@ export function App() {
                     style={{
                       minHeight: 34,
                       cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                       border: '1.5px solid',
-                      borderColor: badgeFilter === k ? 'var(--c-primary)' : 'var(--c-border)',
-                      background: badgeFilter === k ? 'var(--c-primary-soft)' : 'var(--c-surface)',
-                      color: 'var(--c-text)',
+                      borderColor: badgeFilter === k ? (k === 'limited' ? '#FFB02E' : 'var(--c-primary)') : 'var(--c-border)',
+                      background: badgeFilter === k ? (k === 'limited' ? '#FFF3DF' : 'var(--c-primary-soft)') : 'var(--c-surface)',
+                      color: badgeFilter === k && k === 'limited' ? '#9B6207' : 'var(--c-text)',
                     }}
                   >
                     {label}
@@ -871,26 +1076,39 @@ export function App() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
                 {visibleBadges.map((b) => {
                   const locked = !earnedBadgeCodes.has(b.code);
+                  const isLimited = b.tier === 'limited';
+                  const isYearly = b.tier === 'yearly';
                   return (
                     <button
                       key={b.code}
                       type="button"
-                      onClick={() => showToast(`${b.name} — ${b.desc} (+${b.xp} XP)`)}
+                      onClick={() => showToast(`${b.name}${b.periodLabel ? ` (${b.periodLabel})` : ''} — ${b.desc} (+${b.xp} XP)`)}
                       style={{
-                        border: '1.5px solid var(--c-border)',
+                        position: 'relative',
+                        border: isLimited ? '1.5px solid #FFB02E' : isYearly ? '1.5px solid #D98E1B' : '1.5px solid var(--c-border)',
                         borderRadius: 16,
                         padding: '10px 6px',
                         textAlign: 'center',
-                        background: locked ? '#F8FBFC' : 'var(--c-surface)',
-                        opacity: locked ? 0.55 : 1,
+                        background: locked ? '#F8FBFC' : isLimited ? '#FFFBF0' : 'var(--c-surface)',
+                        opacity: locked ? 0.58 : 1,
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
-                        gap: 5,
+                        gap: 4,
                       }}
                     >
-                      <BadgeIcon iconKey={b.iconKey} accent={b.accent} size={52} locked={locked} />
+                      {b.endsLabel && (
+                        <span style={{ position: 'absolute', top: 4, right: 4, fontSize: 9, fontWeight: 900, background: '#FFB02E', color: '#372F26', borderRadius: 6, padding: '1px 4px' }}>
+                          {b.endsLabel}
+                        </span>
+                      )}
+                      <BadgeIcon iconKey={b.iconKey} accent={b.accent} tier={b.tier} size={54} locked={locked} />
+                      {b.periodLabel && (
+                        <span style={{ fontSize: 9, fontWeight: 800, color: isLimited ? '#9B6207' : 'var(--c-primary-deep)', background: isLimited ? '#FFF3DF' : 'var(--c-primary-soft)', borderRadius: 6, padding: '1px 5px' }}>
+                          {b.periodLabel}
+                        </span>
+                      )}
                       <div style={{ fontSize: 11, fontWeight: 800, lineHeight: '14px', color: 'var(--c-text)' }}>{b.name}</div>
                       <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-text-sub)' }}>+{b.xp} XP</div>
                     </button>
@@ -1047,9 +1265,12 @@ export function App() {
         <button className="tab-fab" aria-label="New Dive Log" onClick={() => { setComposerContext({}); setTab('log'); }}>
           <AppIcon name="plus" size={26} color="#fff" />
         </button>
-        <button className={`tab-btn ${tab === 'stamps' || tab === 'stampEditor' ? 'active' : ''}`} onClick={() => setTab('stamps')}>
-          <AppIcon name={isResort ? 'resort' : 'stamp'} size={20} />
-          <span style={{ marginTop: 2 }}>{isResort ? ui('nav.resort') : isInstructor ? ui('nav.issue') : ui('nav.stamps')}</span>
+        <button
+          className={`tab-btn ${(isInstructor || isResort ? tab === 'stamps' || tab === 'stampEditor' : tab === 'species') ? 'active' : ''}`}
+          onClick={() => setTab(isInstructor || isResort ? 'stamps' : 'species')}
+        >
+          <AppIcon name={isResort ? 'resort' : isInstructor ? 'stamp' : 'species'} size={20} />
+          <span style={{ marginTop: 2 }}>{isResort ? ui('nav.resort') : isInstructor ? ui('nav.issue') : ui('nav.species')}</span>
         </button>
         <button className={`tab-btn ${tab === 'bubu' || tab === 'quiz' ? 'active' : ''}`} onClick={() => setTab('bubu')}>
           <AppIcon name="bubu" size={22} />
