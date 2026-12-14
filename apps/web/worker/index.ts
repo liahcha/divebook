@@ -7,15 +7,27 @@ interface Env {
   GOOGLE_PLACES_API_KEY?: string;
 }
 
-function json(data: unknown, status = 200): Response {
+function json(data: unknown, status = 200, cacheSeconds = 0): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
+      'cache-control': cacheSeconds > 0 ? `public, max-age=${cacheSeconds}` : 'no-store',
     },
   });
 }
+
+// Curated marine taxon IDs in iNaturalist (Sharks & Rays, Ray-finned Fish, Sea Turtles, Cephalopods, Nudibranchs, Corals)
+const MARINE_TAXON_GROUPS: Record<string, string> = {
+  all: '47273,47178,39532,47459,47113,47534',
+  ray: '47273',
+  shark: '47273',
+  fish: '47178',
+  turtle: '39532',
+  cephalopod: '47459',
+  macro: '47113',
+  coral: '47534',
+};
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -67,7 +79,213 @@ export default {
       });
     }
 
-    // 4. AI Species Identification proxy (P5/P6 safe guard)
+    // 4. Open Marine Species Encyclopedia Proxy — iNaturalist Official Public API v1 (CC licensed)
+    if (url.pathname === '/api/atlas/species' && request.method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').trim();
+      const group = (url.searchParams.get('group') ?? 'all').trim();
+      const page = Math.max(1, Math.min(20, Number(url.searchParams.get('page') ?? '1') || 1));
+      const locale = (url.searchParams.get('locale') ?? 'ko').slice(0, 5);
+      const taxonIds = MARINE_TAXON_GROUPS[group] ?? MARINE_TAXON_GROUPS.all;
+
+      const apiUrl = new URL('https://api.inaturalist.org/v1/taxa');
+      apiUrl.searchParams.set('is_active', 'true');
+      apiUrl.searchParams.set('rank', 'species');
+      apiUrl.searchParams.set('per_page', '24');
+      apiUrl.searchParams.set('page', String(page));
+      apiUrl.searchParams.set('locale', locale);
+      apiUrl.searchParams.set('order_by', 'observations_count');
+      if (q) {
+        apiUrl.searchParams.set('q', q);
+      } else {
+        apiUrl.searchParams.set('taxon_id', taxonIds);
+      }
+
+      try {
+        const res = await fetch(apiUrl.toString(), {
+          headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0 (https://divebook-web.liahcha.workers.dev)' },
+        });
+        if (!res.ok) return json({ items: [], total: 0, error: 'upstream_error' }, 200);
+        const data = (await res.json()) as {
+          total_results?: number;
+          results?: Array<{
+            id: number;
+            name: string;
+            preferred_common_name?: string;
+            english_common_name?: string;
+            iconic_taxon_name?: string;
+            observations_count?: number;
+            wikipedia_url?: string;
+            default_photo?: { medium_url?: string; square_url?: string; attribution?: string };
+          }>;
+        };
+
+        const items = (data.results ?? [])
+          .filter((r) => Boolean(r.default_photo?.medium_url || r.default_photo?.square_url))
+          .map((r) => ({
+            id: r.id,
+            scientificName: r.name,
+            commonKo: r.preferred_common_name || r.english_common_name || r.name,
+            commonEn: r.english_common_name || r.preferred_common_name || r.name,
+            iconicTaxon: r.iconic_taxon_name ?? 'Marine',
+            observationsCount: r.observations_count ?? 0,
+            photoUrl: r.default_photo?.medium_url || r.default_photo?.square_url || '',
+            attribution: r.default_photo?.attribution || 'iNaturalist Contributors (CC)',
+            wikipediaUrl: r.wikipedia_url || null,
+          }));
+
+        return json(
+          {
+            items,
+            total: data.total_results ?? items.length,
+            page,
+            source: 'iNaturalist Open Taxa API · GBIF/OBIS (CC License)',
+          },
+          200,
+          3600,
+        );
+      } catch {
+        return json({ items: [], total: 0, source: 'offline_fallback' }, 200);
+      }
+    }
+
+    // 5. Open Photo Resolver (Species / Dive Site) — iNaturalist + Wikimedia/Wikipedia REST API
+    if (url.pathname === '/api/atlas/photo' && request.method === 'GET') {
+      const kind = url.searchParams.get('kind') ?? 'species';
+      const q = (url.searchParams.get('q') ?? '').trim();
+      if (!q) return json({ photoUrl: null }, 200);
+
+      try {
+        if (kind === 'species') {
+          const inatUrl = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`;
+          const r = await fetch(inatUrl, {
+            headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },
+          });
+          if (r.ok) {
+            const d = (await r.json()) as {
+              results?: Array<{ default_photo?: { medium_url?: string; attribution?: string }; wikipedia_url?: string }>;
+            };
+            const top = d.results?.[0];
+            if (top?.default_photo?.medium_url) {
+              return json(
+                {
+                  photoUrl: top.default_photo.medium_url,
+                  attribution: top.default_photo.attribution || 'iNaturalist (CC)',
+                  wikipediaUrl: top.wikipedia_url || null,
+                  source: 'iNaturalist',
+                },
+                200,
+                86400,
+              );
+            }
+          }
+        }
+
+        // Wikimedia / Wikipedia search with pageimages thumbnail (CC BY-SA)
+        const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=3&prop=pageimages|extracts&exintro=1&explaintext=1&exsentences=2&pithumbsize=640&format=json&origin=*`;
+        const wr = await fetch(wikiUrl, {
+          headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },
+        });
+        if (wr.ok) {
+          const wd = (await wr.json()) as {
+            query?: {
+              pages?: Record<
+                string,
+                { title?: string; thumbnail?: { source?: string }; extract?: string }
+              >;
+            };
+          };
+          const pages = Object.values(wd.query?.pages ?? {});
+          const withPhoto = pages.find((p) => p.thumbnail?.source);
+          if (withPhoto?.thumbnail?.source) {
+            return json(
+              {
+                photoUrl: withPhoto.thumbnail.source,
+                attribution: `Wikimedia Commons / Wikipedia (${withPhoto.title ?? q})`,
+                summary: withPhoto.extract ?? '',
+                source: 'Wikimedia Commons',
+              },
+              200,
+              86400,
+            );
+          }
+        }
+      } catch {
+        // graceful null fallback
+      }
+
+      return json({ photoUrl: null }, 200, 600);
+    }
+
+    // 6. Open Worldwide Dive Sites Proxy — OpenStreetMap Overpass API (ODbL)
+    if (url.pathname === '/api/atlas/osm-sites' && request.method === 'GET') {
+      const lat = Number(url.searchParams.get('lat'));
+      const lng = Number(url.searchParams.get('lng'));
+      const radiusM = Math.min(120_000, Math.max(5_000, Number(url.searchParams.get('radiusM') ?? '60000') || 60000));
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return json({ sites: [], error: 'invalid_coords' }, 400);
+      }
+
+      const overpassQuery = `[out:json][timeout:12];(node["sport"="scuba_diving"](around:${radiusM},${lat},${lng});node["seamark:type"="diving"](around:${radiusM},${lat},${lng});node["scuba_diving"="yes"](around:${radiusM},${lat},${lng});way["sport"="scuba_diving"](around:${radiusM},${lat},${lng}););out center 40;`;
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'user-agent': 'DiveBook-BubuPaperDive/1.0',
+          },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+        });
+        if (!res.ok) return json({ sites: [], source: 'OpenStreetMap (busy)' }, 200);
+        const data = (await res.json()) as {
+          elements?: Array<{
+            id: number;
+            lat?: number;
+            lon?: number;
+            center?: { lat: number; lon: number };
+            tags?: Record<string, string>;
+          }>;
+        };
+
+        const seen = new Set<string>();
+        const sites = (data.elements ?? [])
+          .map((el) => {
+            const name = el.tags?.['name:en'] || el.tags?.name || el.tags?.['seamark:name'] || '';
+            const sLat = el.lat ?? el.center?.lat;
+            const sLng = el.lon ?? el.center?.lon;
+            return {
+              id: `osm-${el.id}`,
+              name: name.trim(),
+              lat: sLat,
+              lng: sLng,
+              depth: el.tags?.['scuba_diving:maxdepth'] || el.tags?.depth || null,
+              entry: el.tags?.['scuba_diving:entry'] || el.tags?.['scuba_diving:type'] || 'OSM Dive Spot',
+              website: el.tags?.website || null,
+            };
+          })
+          .filter((s) => s.name && Number.isFinite(s.lat) && Number.isFinite(s.lng))
+          .filter((s) => {
+            const key = s.name.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .slice(0, 30);
+
+        return json(
+          {
+            sites,
+            count: sites.length,
+            source: 'OpenStreetMap Overpass API (© OpenStreetMap contributors, ODbL)',
+          },
+          200,
+          3600,
+        );
+      } catch {
+        return json({ sites: [], source: 'OpenStreetMap (offline fallback)' }, 200);
+      }
+    }
+
+    // 7. AI Species Identification proxy (P5/P6 safe guard)
     if (url.pathname === '/api/ai/species' && request.method === 'POST') {
       return json({
         candidates: [

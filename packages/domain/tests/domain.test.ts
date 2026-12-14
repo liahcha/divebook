@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   applySafeXp,
   BADGES_CATALOG,
+  BUBU_COSMETIC_SHOP,
+  BUBU_XP_ACTIVITIES,
+  computeBubuLevelProgress,
   computeExitTime,
   computeNitroxModM,
   computeSacRateLMin,
@@ -118,7 +121,7 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
     expect(DEV_ACCOUNTS.instructor.instructorVerified).toBe(true);
   });
 
-  it('generates exactly 150 dives (100 scuba + 50 freedive) and 16 stamps', () => {
+  it('generates exactly 150 dives (100 scuba + 50 freedive), linked buddies, and 17 stamps including instructor + resort shop stamps', () => {
     const dives = generateDevDiverDives();
     const scuba = dives.filter((d) => d.mode === 'scuba');
     const freedive = dives.filter((d) => d.mode === 'freedive');
@@ -129,8 +132,24 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
     expect(scuba).toHaveLength(100);
     expect(freedive).toHaveLength(50);
     expect(soloFreedive.length).toBeGreaterThanOrEqual(2);
-    expect(stamps).toHaveLength(16);
+    expect(dives[0].buddies?.length).toBeGreaterThanOrEqual(2);
+    expect(dives[0].buddies?.[0].linkedDiveSummary?.note).toBeTruthy();
+    expect(stamps).toHaveLength(17);
     expect(stamps.some((s) => s.state === 'revoked')).toBe(true);
+    expect(stamps.some((s) => s.type === 'shop' && s.diveId === 'd149')).toBe(true);
+  });
+
+  it('computes Bubu level, evolution stage, XP quests, and cosmetic catalog safely', () => {
+    const p1 = computeBubuLevelProgress(0);
+    expect(p1.level).toBe(1);
+    expect(p1.stage).toBe(1);
+    const p4 = computeBubuLevelProgress(4820);
+    expect(p4.level).toBe(33);
+    expect(p4.stage).toBe(4);
+    const p5 = computeBubuLevelProgress(7000);
+    expect(p5.stage).toBe(5);
+    expect(BUBU_XP_ACTIVITIES.length).toBeGreaterThanOrEqual(6);
+    expect(BUBU_COSMETIC_SHOP.length).toBeGreaterThanOrEqual(12);
   });
 });
 

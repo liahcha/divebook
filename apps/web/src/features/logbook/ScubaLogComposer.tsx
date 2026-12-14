@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  buildLinkedBuddyTag,
   computeExitTime,
   computeNitroxModM,
   computeSacRateLMin,
+  DEV_BUDDY_FRIENDS,
   findRegionForSiteOrName,
   getWorldCountries,
   translateUi,
   WORLD_DIVE_REGIONS,
+  type BuddyTag,
   type DiveMode,
   type DiveRecord,
   type EntryType,
@@ -120,6 +123,8 @@ export function ScubaLogComposer({
   const autoExitTime = useMemo(() => computeExitTime(entryTime, Number(durationMin) || 0), [entryTime, durationMin]);
   const [species, setSpecies] = useState<string[]>([]);
   const [manualSpeciesInput, setManualSpeciesInput] = useState('');
+  const [taggedHandles, setTaggedHandles] = useState<Array<{ handle: string; displayName: string; agency?: string; level?: string; sampleNote?: string; samplePhoto?: string }>>([]);
+  const [customBuddyInput, setCustomBuddyInput] = useState('');
 
   // Pre-dive BWRAF check (Pro Course Director feature)
   const [showBwraf, setShowBwraf] = useState(false);
@@ -159,6 +164,16 @@ export function ScubaLogComposer({
     if (!val) return;
     if (!species.includes(val)) setSpecies((prev) => [...prev, val]);
     setManualSpeciesInput('');
+  }
+
+  function addCustomBuddy() {
+    const raw = customBuddyInput.trim();
+    if (!raw) return;
+    const handle = raw.startsWith('@') ? raw : `@${raw.replace(/\s+/g, '_').toLowerCase()}`;
+    if (!taggedHandles.some((b) => b.handle.toLowerCase() === handle.toLowerCase())) {
+      setTaggedHandles((prev) => [...prev, { handle, displayName: raw.replace(/^@/, ''), agency: 'PADI', level: 'Diver' }]);
+    }
+    setCustomBuddyInput('');
   }
 
   function applyUserDefaults() {
@@ -251,12 +266,30 @@ export function ScubaLogComposer({
         ? `tour-${date.slice(0, 7)}-${Date.now().toString(36)}`
         : tourId;
 
+      const finalSpecies = species.length ? species : [matchedRegion.species[0]?.commonEn ?? 'Reef manta ray'];
+      const finalSite = site.trim() || 'Manta Point';
+      const finalDepth = Number(depthM) || 18;
+      const finalDur = Number(durationMin) || 45;
+      const linkedBuddies: BuddyTag[] | undefined =
+        taggedHandles.length > 0
+          ? taggedHandles.map((b) =>
+              buildLinkedBuddyTag(b, {
+                id: `d-${Date.now().toString(36)}`,
+                num: existingDives.length + 1,
+                site: finalSite,
+                depthM: finalDepth,
+                durationMin: finalDur,
+                species: finalSpecies,
+              }),
+            )
+          : undefined;
+
       await onSaveDive(
         {
           mode,
           tourId: finalTourId,
           tourName: finalTourName,
-          site: site.trim() || 'Manta Point',
+          site: finalSite,
           region: region.trim() || 'Nusa Penida',
           country: country.trim().toUpperCase() || 'ID',
           lat: matchedRegion.lat,
@@ -266,9 +299,9 @@ export function ScubaLogComposer({
           entryTime,
           exitTime: autoExitTime || undefined,
           timestampMs: Date.now(),
-          depthM: Number(depthM) || 18,
+          depthM: finalDepth,
           avgDepthM: Number(avgDepthM) || undefined,
-          durationMin: Number(durationMin) || 45,
+          durationMin: finalDur,
           tempC: Number(tempC) || 25,
           visM: Number(visM) || 15,
           startBar: mode === 'scuba' ? Number(startBar) || 200 : undefined,
@@ -282,15 +315,16 @@ export function ScubaLogComposer({
           safetyStop: mode === 'scuba' ? safetyStop : undefined,
           currentLevel,
           computerModel,
-          story: [note1 || `${site}에서 남긴 다이빙 로그`, note2, note3],
+          story: [note1 || `${finalSite}에서 남긴 다이빙 로그`, note2, note3],
           moods: moods.length ? moods : ['평온'],
-          species: species.length ? species : [matchedRegion.species[0]?.commonEn ?? 'Reef manta ray'],
+          species: finalSpecies,
           photoKeys: [],
           photoPreviewUrl,
           photoTheme: 'manta',
           liked: false,
           source,
           stampIds: [],
+          buddies: linkedBuddies,
           freediveDiscipline: mode === 'freedive' ? 'CWT' : undefined,
           freediveValue: mode === 'freedive' ? -(Number(depthM) || 20) : undefined,
           buddyPresent: true,
@@ -698,6 +732,84 @@ export function ScubaLogComposer({
               >
                 <SpeciesIcon speciesName={sp} size={18} />
                 <span>{sp} ×</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 6B. 함께한 다이버 태그 (@버디 멘션 & 로그 연계) */}
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
+            <AppIcon name="user" size={16} color="#0D9E88" />
+            <span>함께한 다이버 태그 (@버디)</span>
+          </div>
+          <span className="pill">친구 로그 자동 연계</span>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 8 }}>
+          인스타그램처럼 함께 다이빙한 친구를 태그하면 친구의 로그와 서로 연결되어 교차 볼 수 있어요.
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          {DEV_BUDDY_FRIENDS.map((f) => {
+            const on = taggedHandles.some((b) => b.handle === f.handle);
+            return (
+              <button
+                key={f.handle}
+                type="button"
+                className="pill"
+                onClick={() =>
+                  setTaggedHandles((prev) =>
+                    on ? prev.filter((x) => x.handle !== f.handle) : [...prev, f],
+                  )
+                }
+                style={{
+                  minHeight: 36,
+                  cursor: 'pointer',
+                  border: '1.5px solid',
+                  borderColor: on ? 'var(--c-primary)' : 'var(--c-border)',
+                  background: on ? 'var(--c-primary-soft)' : 'var(--c-surface)',
+                  color: 'var(--c-text)',
+                }}
+              >
+                <span>{f.handle}</span>
+                <span style={{ opacity: 0.7 }}>{f.displayName}</span>
+                {on && <AppIcon name="check" size={12} color="#0D9E88" />}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, marginBottom: taggedHandles.length ? 8 : 0 }}>
+          <input
+            className="input-box"
+            placeholder="@친구핸들 또는 이름 직접 입력"
+            value={customBuddyInput}
+            onChange={(e) => setCustomBuddyInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addCustomBuddy();
+              }
+            }}
+          />
+          <button type="button" className="btn btn-white btn-sm" onClick={addCustomBuddy}>
+            태그
+          </button>
+        </div>
+
+        {taggedHandles.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {taggedHandles.map((b) => (
+              <button
+                key={b.handle}
+                type="button"
+                className="pill"
+                style={{ border: 'none', cursor: 'pointer', background: '#17323D', color: '#fff' }}
+                onClick={() => setTaggedHandles((prev) => prev.filter((x) => x.handle !== b.handle))}
+              >
+                {b.handle} ({b.displayName}) ×
               </button>
             ))}
           </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { computeExitTime, getWorldCountries, translateUi, type DiveRecord } from '@divebook/domain';
+import { computeExitTime, getWorldCountries, translateUi, type BuddyTag, type DiveRecord } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { BubuSvg } from '../../components/BubuSvg';
 import { SpeciesIcon } from '../../components/SpeciesIcon';
@@ -13,6 +13,7 @@ interface InstaFeedScreenProps {
   onToggleLike: (diveId: string) => void;
   onOpenTour: (tourId: string) => void;
   onOpenToursTab: () => void;
+  onOpenBuddyLog?: (dive: DiveRecord, buddy: BuddyTag) => void;
 }
 
 function getThemeClass(d: DiveRecord): string {
@@ -64,11 +65,13 @@ export function InstaFeedScreen({
   onToggleLike,
   onOpenTour,
   onOpenToursTab,
+  onOpenBuddyLog,
 }: InstaFeedScreenProps) {
   const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
   const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'freedive'>('all');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
+  const [showPhotoTagsId, setShowPhotoTagsId] = useState<string | null>(null);
   const [limit, setLimit] = useState(18);
 
   const ui = (k: string) => translateUi(locale, k);
@@ -300,6 +303,21 @@ export function InstaFeedScreen({
                     <span className="ig-glass">
                       {d.mode === 'freedive' ? (d.freediveDiscipline ?? 'CWT') : d.gasMix === 'AIR' ? 'Air' : (d.gasMix ?? 'EAN32')}
                     </span>
+                    {d.buddies && d.buddies.length > 0 && (
+                      <button
+                        type="button"
+                        className="ig-glass"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowPhotoTagsId((cur) => (cur === d.id ? null : d.id));
+                        }}
+                        aria-label="태그된 버디 보기"
+                      >
+                        <AppIcon name="user" size={12} color="#FFFFFF" />
+                        <span>{d.buddies.length}</span>
+                      </button>
+                    )}
                     {d.stampIds.length > 0 && (
                       <span className="ig-glass" style={{ display: 'inline-flex', alignItems: 'center' }}>
                         <AppIcon name="stamp" size={13} color="#FFB02E" />
@@ -307,6 +325,47 @@ export function InstaFeedScreen({
                     )}
                   </div>
                 </div>
+
+                {/* Instagram-style Floating Photo Tag Callouts */}
+                {showPhotoTagsId === d.id && d.buddies && d.buddies.length > 0 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '38%',
+                      left: 14,
+                      right: 14,
+                      display: 'flex',
+                      justifyContent: 'space-around',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      zIndex: 4,
+                    }}
+                  >
+                    {d.buddies.map((b) => (
+                      <button
+                        key={b.handle}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenBuddyLog?.(d, b);
+                        }}
+                        style={{
+                          background: 'rgba(15, 28, 36, 0.86)',
+                          color: '#FFFFFF',
+                          border: '1px solid rgba(255,255,255,0.3)',
+                          borderRadius: 10,
+                          padding: '5px 10px',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          boxShadow: '0 6px 14px rgba(0,0,0,0.35)',
+                        }}
+                      >
+                        {b.handle} · 로그 보기 ▸
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="ig-hud-bottom">
                   <div>
@@ -359,6 +418,36 @@ export function InstaFeedScreen({
                 <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>
                   {d.story.filter(Boolean).slice(0, 2).join(' — ')}
                 </div>
+
+                {/* Sleek Instagram-style @Buddy Mentions (Clickable -> Linked Friend Dive Log) */}
+                {d.buddies && d.buddies.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)' }}>with</span>
+                    {d.buddies.map((b) => (
+                      <button
+                        key={b.handle}
+                        type="button"
+                        onClick={() => onOpenBuddyLog?.(d, b)}
+                        style={{
+                          border: 'none',
+                          background: '#EAF4FA',
+                          color: '#1A5276',
+                          borderRadius: 99,
+                          padding: '3px 9px',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                        }}
+                      >
+                        <span>{b.handle}</span>
+                        <span style={{ opacity: 0.72, fontSize: 10 }}>로그 연계</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--c-primary-deep)', fontWeight: 700, alignItems: 'center' }}>
                   {d.species.map((sp) => (

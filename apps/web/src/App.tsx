@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   applySafeXp,
-  BADGES_CATALOG,
+  computeBubuLevelProgress,
   computeExitTime,
   computeSacRateLMin,
   DEFAULT_USER_DIVE_SETTINGS,
   DEV_INSTRUCTOR_STAMP_DESIGN,
+  findRegionForSiteOrName,
   formatCopy,
   INK_PRESETS,
   translateUi,
   validateStampIssue,
+  type BubuCosmetics,
+  type BubuXpActivity,
+  type BuddyTag,
   type DevAccountProfile,
   type DiveMode,
   type DiveRecord,
@@ -24,12 +28,12 @@ import {
   type WorldDiveRegion,
 } from '@divebook/domain';
 import { AppIcon } from './components/AppIcon';
-import { BadgeIcon } from './components/BadgeIcon';
 import { BubuSvg, FriendSvg } from './components/BubuSvg';
 import { DepthProfileChart } from './components/DepthProfileChart';
 import { SpeciesIcon } from './components/SpeciesIcon';
 import { StampSvg } from './components/StampSvg';
 import { LoginScreen } from './features/auth/LoginScreen';
+import { BubuGrowAndBadgesScreen } from './features/bubu/BubuGrowAndBadgesScreen';
 import { InstaFeedScreen } from './features/logbook/InstaFeedScreen';
 import { ScubaLogComposer } from './features/logbook/ScubaLogComposer';
 import { TourViews } from './features/logbook/TourViews';
@@ -108,11 +112,18 @@ export function App() {
   const [selectedTourId, setSelectedTourId] = useState<string | null>(null);
   const [worldFocusRegionId, setWorldFocusRegionId] = useState<string | null>(null);
   const [inlineQrInput, setInlineQrInput] = useState('');
+  const [inlineShopQrInput, setInlineShopQrInput] = useState('');
+  const [buddyModal, setBuddyModal] = useState<{ dive: DiveRecord; buddy: BuddyTag } | null>(null);
   const [accountModal, setAccountModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [workerStatus, setWorkerStatus] = useState<string>('Edge');
   const [xp, setXp] = useState(4820);
+  const [pearls, setPearls] = useState(420);
+  const [justLeveledUp, setJustLeveledUp] = useState(false);
   const [tanks, setTanks] = useState(5);
+  const [cosmetics, setCosmetics] = useState<BubuCosmetics>({ head: 'none', face: 'mask', back: 'tank', aura: 'bubbles' });
+  const [ownedCosmetics, setOwnedCosmetics] = useState<Set<string>>(() => new Set(['head:beanie', 'face:mask', 'back:tank', 'aura:bubbles']));
+  const [completedActivities, setCompletedActivities] = useState<Set<string>>(() => new Set());
 
   const [settings, setSettings] = useState<UserDiveSettings>(() => structuredClone(DEFAULT_USER_DIVE_SETTINGS));
   const [composerContext, setComposerContext] = useState<{
@@ -125,7 +136,6 @@ export function App() {
   }>({});
   const [pendingComputerImport, setPendingComputerImport] = useState<ImportedComputerDive | null>(null);
 
-  const [badgeFilter, setBadgeFilter] = useState<string>('all');
   const [stampDesign, setStampDesign] = useState<StampDesign>(DEV_INSTRUCTOR_STAMP_DESIGN);
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [qrSec, setQrSec] = useState(0);
@@ -187,6 +197,7 @@ export function App() {
   useEffect(() => {
     if (!session) return;
     setXp(session.profile.xp);
+    setPearls(session.profile.pearls);
     setTanks(session.profile.tanks);
     setMode(session.profile.preferredMode);
     setSettings(loadUserDiveSettings(session.profile.id));
@@ -306,8 +317,14 @@ export function App() {
       retries: 0,
     });
 
-    const xpRes = applySafeXp(xp, 25, 'log_save');
-    if (xpRes.ok) setXp(xpRes.xp);
+    const bonusBuddyXp = payload.buddies && payload.buddies.length > 0 ? 15 : 0;
+    if (bonusBuddyXp > 0) setCompletedActivities((prev) => new Set(prev).add('act-buddy-stamp'));
+    awardSafeXpAndPearls(
+      25 + bonusBuddyXp,
+      bonusBuddyXp > 0 ? 'buddy_tag' : 'log_save',
+      10,
+      `${t('log.saved')} (${elapsedSec}초 · #${nextNum})`,
+    );
 
     if (online && isSupabaseConfigured && session.kind === 'supabase') {
       await flushSyncQueueToSupabase(session.profile.id);
@@ -316,7 +333,6 @@ export function App() {
     await refreshLocal(session.profile.id);
     setSelectedDiveId(record.id);
     setComposerContext({});
-    showToast(`${t('log.saved')} (${elapsedSec}초 · #${nextNum})`);
     setTab('feed');
   }
 
@@ -375,9 +391,69 @@ export function App() {
     showToast(nextState === 'approved' ? '도장을 발급 승인했어요! (+감사로그 R10)' : '요청을 거절했어요.');
   }
 
-  async function handleRequestTourInstructorStamp(dive: DiveRecord) {
+  const bubuProgress = computeBubuLevelProgress(xp);
+
+  function awardSafeXpAndPearls(amountXp: number, kind: string, bonusPearls = 0, label?: string) {
+    const prevLevel = computeBubuLevelProgress(xp).level;
+    const res = applySafeXp(xp, amountXp, kind);
+    if (!res.ok) return;
+    const nextLevel = computeBubuLevelProgress(res.xp).level;
+    setXp(res.xp);
+    const totalPearls = bonusPearls + (nextLevel > prevLevel ? 30 : 0);
+    if (totalPearls > 0) setPearls((p) => p + totalPearls);
+    if (nextLevel > prevLevel) {
+      setJustLeveledUp(true);
+      setTimeout(() => setJustLeveledUp(false), 4500);
+      showToast(`LEVEL UP! Bubu Lv.${nextLevel} 달성! (+${amountXp} XP · +${totalPearls} 진주)`);
+    } else if (label) {
+      showToast(`${label} (+${amountXp} XP${bonusPearls ? ` · +${bonusPearls} 진주` : ''})`);
+    }
+  }
+
+  function handleClaimXpActivity(act: BubuXpActivity) {
+    if (act.actionType === 'quiz') {
+      setQuizIdx(0);
+      setQuizAnswer(null);
+      setTab('quiz');
+      return;
+    }
+    if (act.actionType === 'species') {
+      setTab('species');
+      return;
+    }
+    if (act.actionType === 'log') {
+      setComposerContext({});
+      setTab('log');
+      return;
+    }
+    setCompletedActivities((prev) => new Set(prev).add(act.id));
+    awardSafeXpAndPearls(act.xp, act.kind, act.pearls, `${act.title} 완료!`);
+  }
+
+  function handleEquipOrBuyCosmetic(slot: keyof BubuCosmetics, value: string, cost: number, name: string) {
+    if (value === 'none') {
+      setCosmetics((prev) => ({ ...prev, [slot]: 'none' }));
+      showToast(`${name} 완료`);
+      return;
+    }
+    const key = `${slot}:${value}`;
+    if (!ownedCosmetics.has(key) && cost > 0) {
+      if (pearls < cost) {
+        showToast(`진주가 부족해요! (필요 ${cost}P / 보유 ${pearls}P) — XP 미션으로 진주를 모아보세요!`);
+        return;
+      }
+      setPearls((p) => p - cost);
+      setOwnedCosmetics((prev) => new Set(prev).add(key));
+    }
+    setCosmetics((prev) => ({ ...prev, [slot]: value }));
+    showToast(`Bubu에게 '${name}' 아이템을 장착했어요!`);
+  }
+
+  async function handleRequestTourStamp(dive: DiveRecord, targetType: 'instructor' | 'shop', targetName: string) {
     const req: StampRequestRecord = {
       id: `rq-${Date.now().toString(36)}`,
+      targetType,
+      targetName,
       fromName: profile.displayName,
       fromHandle: profile.handle,
       diveId: dive.id,
@@ -387,7 +463,11 @@ export function App() {
     };
     await localDb.stampRequests.add(req);
     await refreshLocal(profile.id);
-    showToast(`${dive.tourName} 함께 투어한 강사님께 도장을 요청했어요!`);
+    showToast(
+      targetType === 'shop'
+        ? `${targetName} 다이브리조트 오너에게 샵 도장을 요청했어요!`
+        : `${dive.tourName} 함께 투어한 강사님께 도장을 요청했어요!`,
+    );
   }
 
   async function handleClaimInlineTourStamp(dive: DiveRecord) {
@@ -399,7 +479,9 @@ export function App() {
       method: 'qr',
       nowMs: now,
       issuerGeo: { lat: dive.lat, lng: dive.lng },
-      existingStamps: stamps.map((s) => ({ diveId: s.diveId, issuerId: 'inst-daniel', state: s.state })),
+      existingStamps: stamps
+        .filter((s) => s.type === 'instructor')
+        .map((s) => ({ diveId: s.diveId, issuerId: 'inst-daniel', state: s.state })),
       recentIssues: { last24h: 4, last1h: 1 },
       locale,
     });
@@ -428,15 +510,45 @@ export function App() {
     };
     await localDb.stamps.add(newStamp);
     await localDb.dives.update(dive.id, { stampIds: [...dive.stampIds, newStamp.id] });
-    const xpRes = applySafeXp(xp, 25, 'instructor_stamp');
-    if (xpRes.ok) setXp(xpRes.xp);
+    awardSafeXpAndPearls(25, 'instructor_stamp', 10, t('stamp.got', { issuer: newStamp.issuer }));
+    setCompletedActivities((prev) => new Set(prev).add('act-buddy-stamp'));
     setInlineQrInput('');
     await refreshLocal(profile.id);
-    showToast(t('stamp.got', { issuer: newStamp.issuer }));
   }
 
-  const visibleBadges =
-    badgeFilter === 'all' ? BADGES_CATALOG : BADGES_CATALOG.filter((b) => b.cat === badgeFilter);
+  async function handleClaimInlineResortStamp(dive: DiveRecord, resortName: string, agencyBadge: string) {
+    const now = Date.now();
+    const alreadyShop = stamps.some((s) => s.diveId === dive.id && s.type === 'shop' && s.state === 'issued');
+    if (alreadyShop) {
+      showToast('이 다이브에는 이미 리조트 샵 도장이 찍혀 있어요!');
+      return;
+    }
+    const newStamp: StampRecord = {
+      id: `st-shop-${now.toString(36)}`,
+      ownerId: profile.id,
+      diveId: dive.id,
+      type: 'shop',
+      issuer: resortName,
+      agency: agencyBadge,
+      level: 'Dive Resort',
+      site: dive.site,
+      country: dive.country,
+      date: dive.date,
+      issuedAtMs: now,
+      ink: 'aqua',
+      emblem: 'manta',
+      shape: 'hexagon',
+      border: 'double',
+      state: 'issued',
+      message: `${resortName} 보트 투어를 이용해 주셔서 감사합니다!`,
+    };
+    await localDb.stamps.add(newStamp);
+    await localDb.dives.update(dive.id, { stampIds: [...dive.stampIds, newStamp.id] });
+    awardSafeXpAndPearls(20, 'shop_stamp', 10, `${resortName} 공식 다이브리조트 도장이 찍혔어요!`);
+    setCompletedActivities((prev) => new Set(prev).add('act-buddy-stamp'));
+    setInlineShopQrInput('');
+    await refreshLocal(profile.id);
+  }
 
   const selectedSac =
     selectedDive && selectedDive.mode === 'scuba'
@@ -537,15 +649,15 @@ export function App() {
         {tab === 'feed' && (
           <>
             <div className="card card-mint" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <BubuSvg stage={profile.bubuStage} expression="happy" size={48} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => setTab('bubu')}>
+                <BubuSvg stage={bubuProgress.stage} expression="happy" size={50} cosmetics={cosmetics} />
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <AppIcon name="flame" size={14} color="#D98E1B" />
-                    <span>{profile.quizStreakDays}일 · 로그 {dives.length}건</span>
+                    <span>Lv.{bubuProgress.level} · 로그 {dives.length}건</span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700 }}>
-                    {settings.defaults.suit} · {settings.defaults.gasMix} · {settings.defaults.weightKg}kg
+                    {settings.defaults.suit} · {settings.defaults.gasMix} · 다음 레벨 {bubuProgress.progressPct}%
                   </div>
                 </div>
               </div>
@@ -569,6 +681,7 @@ export function App() {
               onToggleLike={(id) => void handleToggleLike(id)}
               onOpenTour={(tId) => { setSelectedTourId(tId); setTab('tours'); }}
               onOpenToursTab={() => { setSelectedTourId(null); setTab('tours'); }}
+              onOpenBuddyLog={(dive, buddy) => setBuddyModal({ dive, buddy })}
             />
           </>
         )}
@@ -600,6 +713,10 @@ export function App() {
             onJumpToRegion={(rId) => {
               setWorldFocusRegionId(rId);
               setTab('world');
+            }}
+            onStudySpeciesXp={(speciesName) => {
+              setCompletedActivities((prev) => new Set(prev).add('act-species'));
+              awardSafeXpAndPearls(10, 'species_study', 5, `Mochi 도감 '${speciesName}' 학습 완료!`);
             }}
           />
         )}
@@ -691,90 +808,181 @@ export function App() {
               </div>
             </div>
 
-            {/* Tour Instructor Stamp Section (Embedded inside Dive Log) */}
+            {/* Tagged Buddies Cross-Linked Section */}
+            {selectedDive.buddies && selectedDive.buddies.length > 0 && (
+              <div className="card card-paper" style={{ background: detailDark ? 'var(--d-surface)' : 'var(--p-surface)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800 }}>
+                    <AppIcon name="user" size={16} color="#0D9E88" />
+                    <span>함께한 다이버 ({selectedDive.buddies.length}명)</span>
+                  </div>
+                  <span style={{ fontSize: 10, opacity: 0.75, fontWeight: 700 }}>탭해서 친구 로그 보기</span>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {selectedDive.buddies.map((b) => (
+                    <button
+                      key={b.handle}
+                      type="button"
+                      onClick={() => setBuddyModal({ dive: selectedDive, buddy: b })}
+                      style={{
+                        border: '1px solid var(--p-border)',
+                        background: detailDark ? '#1A2B38' : '#EAFAF7',
+                        color: detailDark ? '#EAF1F6' : '#0D9E88',
+                        borderRadius: 12,
+                        padding: '6px 10px',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {b.handle} · {b.displayName} ▸
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tour Instructor & Dive Resort Dual Stamps Section */}
             {(() => {
-              const diveStamp = stamps.find(
+              const diveStamps = stamps.filter(
                 (s) => s.diveId === selectedDive.id || selectedDive.stampIds.includes(s.id),
               );
-              const pendingReq = requests.some((r) => r.diveId === selectedDive.id && r.state === 'pending');
+              const instructorStamp = diveStamps.find((s) => s.type === 'instructor');
+              const shopStamp = diveStamps.find((s) => s.type === 'shop');
+              const regionMeta = findRegionForSiteOrName(selectedDive.region) ?? findRegionForSiteOrName(selectedDive.site);
+              const defaultResort = regionMeta?.resorts[0] ?? { name: 'Penida Blue Dive', agencyBadge: 'PADI 5★' };
+              const pendingInstReq = requests.some((r) => r.diveId === selectedDive.id && r.targetType !== 'shop' && r.state === 'pending');
+              const pendingShopReq = requests.some((r) => r.diveId === selectedDive.id && r.targetType === 'shop' && r.state === 'pending');
+
               return (
                 <div className="card card-paper" style={{ background: detailDark ? 'var(--d-surface)' : 'var(--p-surface)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800 }}>
                       <AppIcon name="stamp" size={16} color="#C2621F" />
-                      <span>함께 투어한 강사 도장</span>
+                      <span>강사 &amp; 다이브리조트 도장</span>
                     </div>
-                    {diveStamp && (
-                      <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
-                        {diveStamp.state === 'revoked' ? '회수됨' : '서명 완료'}
-                      </span>
+                    <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
+                      {(instructorStamp ? 1 : 0) + (shopStamp ? 1 : 0)} / 2 완료
+                    </span>
+                  </div>
+
+                  {/* Slot 1: Instructor Stamp */}
+                  <div style={{ paddingBottom: 12, marginBottom: 12, borderBottom: '1px dashed var(--p-border)' }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#C2621F', marginBottom: 6 }}>1. 함께 투어한 강사 도장</div>
+                    {instructorStamp ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <div style={{ opacity: instructorStamp.state === 'revoked' ? 0.45 : 1, filter: instructorStamp.state === 'revoked' ? 'grayscale(1)' : 'none' }}>
+                          <StampSvg
+                            design={{
+                              shape: instructorStamp.shape,
+                              border: instructorStamp.border,
+                              ink: instructorStamp.ink,
+                              emblem: instructorStamp.emblem,
+                              topText: instructorStamp.issuer,
+                              bottomText: `${instructorStamp.agency} ${instructorStamp.level}`.toUpperCase(),
+                              texture: 2,
+                              signature: true,
+                              sigPath: '',
+                            }}
+                            size={80}
+                          />
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontWeight: 800, fontSize: 14 }}>{instructorStamp.issuer}</div>
+                          <div style={{ fontSize: 12, opacity: 0.8 }}>{instructorStamp.agency} {instructorStamp.level} · {instructorStamp.date}</div>
+                          {instructorStamp.message && (
+                            <div className="handwrite" style={{ fontSize: 13, lineHeight: '19px', marginTop: 3 }}>“{instructorStamp.message}”</div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                          <input
+                            className="input-box"
+                            style={{ minHeight: 40, fontSize: 12 }}
+                            placeholder="강사 QR/그룹 코드 (예: QR4821)"
+                            value={inlineQrInput}
+                            onChange={(e) => setInlineQrInput(e.target.value.toUpperCase())}
+                          />
+                          <button type="button" className="btn btn-primary btn-sm" style={{ minHeight: 40, whiteSpace: 'nowrap' }} onClick={() => void handleClaimInlineTourStamp(selectedDive)}>
+                            강사 도장 받기
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-white btn-sm"
+                          style={{ width: '100%', minHeight: 38, fontSize: 12 }}
+                          disabled={pendingInstReq}
+                          onClick={() => void handleRequestTourStamp(selectedDive, 'instructor', 'Daniel K.')}
+                        >
+                          {pendingInstReq ? '강사님께 도장 요청 전송됨' : '함께 투어한 강사님께 도장 요청'}
+                        </button>
+                      </div>
                     )}
                   </div>
 
-                  {diveStamp ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ opacity: diveStamp.state === 'revoked' ? 0.45 : 1, filter: diveStamp.state === 'revoked' ? 'grayscale(1)' : 'none' }}>
+                  {/* Slot 2: Dive Resort / Shop Owner Stamp */}
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#0D9E88', marginBottom: 6 }}>2. 다이브 리조트 (샵오너) 공식 도장</div>
+                    {shopStamp ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <StampSvg
                           design={{
-                            shape: diveStamp.shape,
-                            border: diveStamp.border,
-                            ink: diveStamp.ink,
-                            emblem: diveStamp.emblem,
-                            topText: diveStamp.issuer,
-                            bottomText: `${diveStamp.agency} ${diveStamp.level}`.toUpperCase(),
+                            shape: shopStamp.shape,
+                            border: shopStamp.border,
+                            ink: shopStamp.ink,
+                            emblem: shopStamp.emblem,
+                            topText: shopStamp.issuer.slice(0, 18).toUpperCase(),
+                            bottomText: `${shopStamp.agency} RESORT`.toUpperCase(),
                             texture: 2,
-                            signature: true,
+                            signature: false,
                             sigPath: '',
                           }}
-                          size={84}
+                          size={80}
                         />
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 800, fontSize: 14 }}>{diveStamp.issuer}</div>
-                        <div style={{ fontSize: 12, opacity: 0.8 }}>
-                          {diveStamp.agency} {diveStamp.level} · {diveStamp.date}
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontWeight: 800, fontSize: 14 }}>{shopStamp.issuer}</div>
+                          <div style={{ fontSize: 12, opacity: 0.8 }}>{shopStamp.agency} · {shopStamp.date}</div>
+                          {shopStamp.message && (
+                            <div className="handwrite" style={{ fontSize: 13, lineHeight: '19px', marginTop: 3 }}>“{shopStamp.message}”</div>
+                          )}
                         </div>
-                        {diveStamp.message && (
-                          <div className="handwrite" style={{ fontSize: 14, lineHeight: '20px', marginTop: 4 }}>
-                            “{diveStamp.message}”
-                          </div>
-                        )}
                       </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div style={{ fontSize: 12, opacity: 0.82, marginBottom: 8 }}>
-                        이 투어를 함께 진행한 강사님께 로그북 확인 도장을 받으세요.
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                        <input
-                          className="input-box"
-                          style={{ minHeight: 42, fontSize: 13 }}
-                          placeholder="강사 QR/그룹 코드 (예: QR4821)"
-                          value={inlineQrInput}
-                          onChange={(e) => setInlineQrInput(e.target.value.toUpperCase())}
-                        />
+                    ) : (
+                      <div>
+                        <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 6 }}>
+                          이용 리조트: <strong>{defaultResort.name}</strong> ({defaultResort.agencyBadge})
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                          <input
+                            className="input-box"
+                            style={{ minHeight: 40, fontSize: 12 }}
+                            placeholder="리조트 샵 QR 코드 (예: SHOP-2026)"
+                            value={inlineShopQrInput}
+                            onChange={(e) => setInlineShopQrInput(e.target.value.toUpperCase())}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            style={{ minHeight: 40, whiteSpace: 'nowrap', background: '#1E8A94', boxShadow: '0 4px 0 #14636B' }}
+                            onClick={() => void handleClaimInlineResortStamp(selectedDive, defaultResort.name, defaultResort.agencyBadge)}
+                          >
+                            리조트 도장 받기
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{ minHeight: 42, whiteSpace: 'nowrap' }}
-                          onClick={() => void handleClaimInlineTourStamp(selectedDive)}
+                          className="btn btn-white btn-sm"
+                          style={{ width: '100%', minHeight: 38, fontSize: 12 }}
+                          disabled={pendingShopReq}
+                          onClick={() => void handleRequestTourStamp(selectedDive, 'shop', defaultResort.name)}
                         >
-                          도장 받기
+                          {pendingShopReq ? '리조트 오너에게 도장 요청 전송됨' : `${defaultResort.name}에 리조트 도장 요청`}
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-white btn-sm"
-                        style={{ width: '100%', minHeight: 40 }}
-                        disabled={pendingReq}
-                        onClick={() => void handleRequestTourInstructorStamp(selectedDive)}
-                      >
-                        <AppIcon name="stamp" size={14} color="#C2621F" />
-                        <span>{pendingReq ? '투어 강사님께 도장 요청 전송됨' : '함께 투어한 강사님께 도장 요청하기'}</span>
-                      </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                   <div style={{ fontSize: 10, opacity: 0.72, marginTop: 8 }}>{t('stamp.verify_note')}</div>
                 </div>
               );
@@ -843,9 +1051,14 @@ export function App() {
           />
         )}
 
-        {/* 7. STAMPS (Diver Passport / Instructor Center / Resort Partner Console) */}
+        {/* 7. STAMPS (Instructor Center / Resort Partner Console) */}
         {tab === 'stamps' && isResort && (
-          <ResortPartnerScreen resortName={profile.displayName} onToast={showToast} />
+          <ResortPartnerScreen
+            resortName={profile.displayName}
+            shopRequests={requests.filter((r) => r.targetType === 'shop')}
+            onResolveShopRequest={(id, st) => void handleResolveRequest(id, st)}
+            onToast={showToast}
+          />
         )}
 
         {tab === 'stamps' && !isInstructor && !isResort && (
@@ -1011,113 +1224,25 @@ export function App() {
           </div>
         )}
 
-        {/* 8. BUBU & 18 CUSTOM VECTOR SVG BADGES */}
+        {/* 8. BUBU EVOLUTION, XP ACTIVITIES & SEPARATED BADGE SECTIONS */}
         {tab === 'bubu' && (
-          <>
-            <div className="card card-mint" style={{ textAlign: 'center' }}>
-              <BubuSvg stage={profile.bubuStage} expression="happy" size={136} />
-              <h2 style={{ margin: '4px 0' }}>Stage {profile.bubuStage} · {profile.displayName}</h2>
-              <div style={{ fontSize: 13, marginBottom: 10 }}>
-                {profile.agency} {profile.level} · 기록 {dives.length}건 · XP {xp}
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn btn-white btn-sm" style={{ flex: 1 }} onClick={() => setTab('world')}>
-                  <AppIcon name="world" size={15} /> 월드 스크래치 맵
-                </button>
-                <button className="btn btn-white btn-sm" style={{ flex: 1 }} onClick={() => setTab('settings')}>
-                  <AppIcon name="settings" size={15} /> 프로필·세팅
-                </button>
-              </div>
-            </div>
-
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
-                  <AppIcon name="award" size={17} color="#0D9E88" />
-                  <span>다이빙 뱃지 컬렉션</span>
-                </div>
-                <span className="pill">{earnedBadgeCodes.size} / {BADGES_CATALOG.length} 획득</span>
-              </div>
-
-              <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 10 }}>
-                {([
-                  ['all', '전체'],
-                  ['limited', '이달의 리미티드'],
-                  ['monthly', '월별'],
-                  ['yearly', '연별'],
-                  ['count', '기록'],
-                  ['species', '생물'],
-                  ['stamp', '도장'],
-                  ['media', '저널'],
-                  ['eco', '환경'],
-                  ['travel', '투어'],
-                  ['quiz', '퀴즈'],
-                ] as const).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className="pill"
-                    onClick={() => setBadgeFilter(k)}
-                    style={{
-                      minHeight: 34,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      border: '1.5px solid',
-                      borderColor: badgeFilter === k ? (k === 'limited' ? '#FFB02E' : 'var(--c-primary)') : 'var(--c-border)',
-                      background: badgeFilter === k ? (k === 'limited' ? '#FFF3DF' : 'var(--c-primary-soft)') : 'var(--c-surface)',
-                      color: badgeFilter === k && k === 'limited' ? '#9B6207' : 'var(--c-text)',
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                {visibleBadges.map((b) => {
-                  const locked = !earnedBadgeCodes.has(b.code);
-                  const isLimited = b.tier === 'limited';
-                  const isYearly = b.tier === 'yearly';
-                  return (
-                    <button
-                      key={b.code}
-                      type="button"
-                      onClick={() => showToast(`${b.name}${b.periodLabel ? ` (${b.periodLabel})` : ''} — ${b.desc} (+${b.xp} XP)`)}
-                      style={{
-                        position: 'relative',
-                        border: isLimited ? '1.5px solid #FFB02E' : isYearly ? '1.5px solid #D98E1B' : '1.5px solid var(--c-border)',
-                        borderRadius: 16,
-                        padding: '10px 6px',
-                        textAlign: 'center',
-                        background: locked ? '#F8FBFC' : isLimited ? '#FFFBF0' : 'var(--c-surface)',
-                        opacity: locked ? 0.58 : 1,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      {b.endsLabel && (
-                        <span style={{ position: 'absolute', top: 4, right: 4, fontSize: 9, fontWeight: 900, background: '#FFB02E', color: '#372F26', borderRadius: 6, padding: '1px 4px' }}>
-                          {b.endsLabel}
-                        </span>
-                      )}
-                      <BadgeIcon iconKey={b.iconKey} accent={b.accent} tier={b.tier} size={54} locked={locked} />
-                      {b.periodLabel && (
-                        <span style={{ fontSize: 9, fontWeight: 800, color: isLimited ? '#9B6207' : 'var(--c-primary-deep)', background: isLimited ? '#FFF3DF' : 'var(--c-primary-soft)', borderRadius: 6, padding: '1px 5px' }}>
-                          {b.periodLabel}
-                        </span>
-                      )}
-                      <div style={{ fontSize: 11, fontWeight: 800, lineHeight: '14px', color: 'var(--c-text)' }}>{b.name}</div>
-                      <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-text-sub)' }}>+{b.xp} XP</div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="legal-note">{t('league.note')}</div>
-            </div>
-          </>
+          <BubuGrowAndBadgesScreen
+            profile={profile}
+            locale={locale}
+            diveCount={dives.length}
+            xp={xp}
+            pearls={pearls}
+            cosmetics={cosmetics}
+            ownedCosmetics={ownedCosmetics}
+            completedActivities={completedActivities}
+            earnedBadgeCodes={earnedBadgeCodes}
+            justLeveledUp={justLeveledUp}
+            onClaimXpActivity={handleClaimXpActivity}
+            onEquipOrBuyCosmetic={handleEquipOrBuyCosmetic}
+            onGoWorld={() => setTab('world')}
+            onGoSettings={() => setTab('settings')}
+            onToast={showToast}
+          />
         )}
 
         {/* 9. BORI QUIZ */}
@@ -1167,8 +1292,9 @@ export function App() {
                       setQuizIdx(quizIdx + 1);
                       setQuizAnswer(null);
                     } else {
-                      showToast('퀴즈 완료! +10 XP');
-                      setTab('feed');
+                      setCompletedActivities((prev) => new Set(prev).add('act-quiz'));
+                      awardSafeXpAndPearls(35, 'quiz_complete', 15, '오늘의 오션 퀴즈 완료!');
+                      setTab('bubu');
                     }
                   }}
                 >
@@ -1210,6 +1336,78 @@ export function App() {
           </>
         )}
       </main>
+
+      {/* Linked Buddy Dive Log Modal (Instagram-style Mention -> Friend Log Cross-View) */}
+      {buddyModal && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(12,24,31,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 55, padding: 14 }}
+          onClick={(e) => { if (e.target === e.currentTarget) setBuddyModal(null); }}
+        >
+          <div className="card card-paper" style={{ width: '100%', maxWidth: 410, margin: 0, maxHeight: '85vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span className="pill" style={{ background: '#EAFAF7', color: '#0D9E88' }}>버디 로그 상호 연계됨</span>
+              <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setBuddyModal(null)}>닫기</button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <div style={{ width: 42, height: 42, borderRadius: '50%', background: '#17323D', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 15 }}>
+                {buddyModal.buddy.displayName.slice(0, 1)}
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>
+                  {buddyModal.buddy.displayName} <span style={{ color: 'var(--c-primary-deep)', fontSize: 13 }}>{buddyModal.buddy.handle}</span>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--p-text-sub)', fontWeight: 700 }}>
+                  {buddyModal.buddy.agency ?? 'PADI'} {buddyModal.buddy.level ?? 'AOW'} · #{buddyModal.buddy.linkedDiveSummary?.diveNum ?? buddyModal.dive.num + 12} · {buddyModal.dive.site}
+                </div>
+              </div>
+            </div>
+
+            {buddyModal.buddy.linkedDiveSummary?.photoPreviewUrl && (
+              <img
+                src={buddyModal.buddy.linkedDiveSummary.photoPreviewUrl}
+                alt={buddyModal.buddy.displayName}
+                style={{ width: '100%', borderRadius: 14, maxHeight: 175, objectFit: 'cover', marginBottom: 10 }}
+              />
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, textAlign: 'center', background: '#FFFFFF', borderRadius: 12, padding: 8, border: '1px solid var(--p-border)', marginBottom: 10 }}>
+              <div><strong>{buddyModal.buddy.linkedDiveSummary?.depthM ?? buddyModal.dive.depthM}m</strong><div style={{ fontSize: 10, opacity: 0.75 }}>친구 최대수심</div></div>
+              <div><strong>{buddyModal.buddy.linkedDiveSummary?.durationMin ?? buddyModal.dive.durationMin}분</strong><div style={{ fontSize: 10, opacity: 0.75 }}>함께한 시간</div></div>
+              <div><strong>{buddyModal.dive.date}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>동일 투어</div></div>
+            </div>
+
+            <div className="handwrite" style={{ background: '#FFFFFF', borderRadius: 12, padding: '8px 10px', border: '1px dashed var(--p-border)', marginBottom: 10 }}>
+              “{buddyModal.buddy.linkedDiveSummary?.note ?? `${buddyModal.dive.site}에서 함께한 멋진 다이빙!`}”
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              {(buddyModal.buddy.linkedDiveSummary?.species ?? buddyModal.dive.species).map((sp) => (
+                <span key={sp} className="pill" style={{ padding: '2px 8px 2px 4px' }}>
+                  <SpeciesIcon speciesName={sp} size={16} /> {sp}
+                </span>
+              ))}
+            </div>
+
+            {buddyModal.buddy.linkedDiveSummary?.stampedBy && (
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#9B6207', marginBottom: 10 }}>
+                공동 투어 도장: {buddyModal.buddy.linkedDiveSummary.stampedBy}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                awardSafeXpAndPearls(15, 'buddy_tag', 5, `${buddyModal.buddy.handle} 버디와 상호 하이파이브 완료!`);
+                setBuddyModal(null);
+              }}
+            >
+              버디 로그에 하이파이브 (+15 XP)
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Account Switcher Modal (Diver / Instructor / Resort Owner) */}
       {accountModal && (

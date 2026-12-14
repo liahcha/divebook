@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { StampRequestRecord } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { StampSvg } from '../../components/StampSvg';
 
 interface ResortPartnerScreenProps {
   resortName: string;
+  shopRequests?: StampRequestRecord[];
+  onResolveShopRequest?: (id: string, nextState: 'approved' | 'rejected') => void;
   onToast: (msg: string) => void;
 }
 
@@ -17,17 +20,32 @@ interface CheckedInDiver {
   stamped: boolean;
 }
 
-export function ResortPartnerScreen({ resortName, onToast }: ResortPartnerScreenProps) {
+export function ResortPartnerScreen({
+  resortName,
+  shopRequests = [],
+  onResolveShopRequest,
+  onToast,
+}: ResortPartnerScreenProps) {
   const [boatSite, setBoatSite] = useState('Manta Point + Crystal Bay');
   const [waterTemp, setWaterTemp] = useState('25.5');
   const [visibility, setVisibility] = useState('20');
   const [mantaSpotted, setMantaSpotted] = useState(true);
+  const [shopQr, setShopQr] = useState<string | null>(null);
+  const [shopQrSec, setShopQrSec] = useState(0);
   const [manifest, setManifest] = useState<CheckedInDiver[]>([
     { id: 'c1', name: '지원 (@jiwon_dev)', cert: 'PADI Rescue', nitrox: true, suit: '3mm', weightKg: 4, stamped: false },
     { id: 'c2', name: 'Lucía M.', cert: 'SSI AOW', nitrox: true, suit: '5mm', weightKg: 6, stamped: false },
     { id: 'c3', name: 'Kenji S.', cert: 'NAUI Master', nitrox: false, suit: '3mm', weightKg: 4, stamped: true },
     { id: 'c4', name: '민지 K.', cert: 'PADI OW', nitrox: false, suit: '3mm', weightKg: 5, stamped: false },
   ]);
+
+  useEffect(() => {
+    if (!shopQr || shopQrSec <= 0) return;
+    const timer = setInterval(() => setShopQrSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [shopQr, shopQrSec]);
+
+  const pendingShopRequests = shopRequests.filter((r) => r.state === 'pending');
 
   const eanCount = manifest.filter((d) => d.nitrox).length;
   const airCount = manifest.length - eanCount;
@@ -102,11 +120,52 @@ export function ResortPartnerScreen({ resortName, onToast }: ResortPartnerScreen
           </div>
         ))}
 
-        <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} onClick={stampAllCheckedIn}>
-          <AppIcon name="stamp" size={18} color="#fff" />
-          <span>체크인 전원에게 리조트 샵 스탬프 일괄 발급</span>
-        </button>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={stampAllCheckedIn}>
+            <AppIcon name="stamp" size={17} color="#fff" />
+            <span>전원 리조트 도장 발급</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-white btn-sm"
+            onClick={() => {
+              setShopQr(`SHOP-${Math.floor(1000 + Math.random() * 9000)}`);
+              setShopQrSec(30);
+            }}
+          >
+            <AppIcon name="qr" size={16} /> 샵 QR
+          </button>
+        </div>
+
+        {shopQr && (
+          <div className="card card-mint" style={{ textAlign: 'center', marginTop: 10, marginBottom: 0 }}>
+            <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: 3 }}>{shopQr}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, margin: '4px 0 6px' }}>
+              {shopQrSec > 0 ? `${shopQrSec}초 후 만료 · 게스트 로그 상세에서 입력` : '코드 만료 — 다시 생성하세요'}
+            </div>
+            <button type="button" className="btn btn-white btn-sm" onClick={() => setShopQr(null)}>닫기</button>
+          </div>
+        )}
       </div>
+
+      {/* 1B. 다이버 리조트 도장 요청함 */}
+      {pendingShopRequests.length > 0 && (
+        <div className="card">
+          <strong style={{ display: 'block', marginBottom: 8 }}>게스트 리조트 도장 요청 ({pendingShopRequests.length})</strong>
+          {pendingShopRequests.map((rq) => (
+            <div key={rq.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--c-border)' }}>
+              <div>
+                <strong>{rq.fromName}</strong> <span style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>{rq.fromHandle}</span>
+                <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>{rq.site} · {rq.date}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onResolveShopRequest?.(rq.id, 'approved')}>도장 승인</button>
+                <button type="button" className="btn btn-white btn-sm" onClick={() => onResolveShopRequest?.(rq.id, 'rejected')}>거절</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 2. 오늘의 바다 컨디션 브리핑 (커뮤니티/게스트 공유) */}
       <div className="card">

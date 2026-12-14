@@ -1,5 +1,6 @@
 import { computeExitTime } from './world-dive-db';
 import type {
+  BuddyTag,
   DevAccountProfile,
   DiveRecord,
   EntryType,
@@ -12,6 +13,87 @@ import type {
   StampRequestRecord,
   StampShape,
 } from './types';
+
+export const DEV_BUDDY_FRIENDS: Array<{
+  handle: string;
+  displayName: string;
+  agency: string;
+  level: string;
+  sampleNote: string;
+  samplePhoto?: string;
+}> = [
+  {
+    handle: '@minsu_dive',
+    displayName: '김민수',
+    agency: 'PADI',
+    level: 'MSDT',
+    sampleNote: '클리닝 스테이션에서 만타 3마리가 머리 위로 지나갈 때 심장이 멎는 줄 알았어요!',
+    samplePhoto: '/demo/dive-manta.webp',
+  },
+  {
+    handle: '@lucia_uw',
+    displayName: 'Lucía M.',
+    agency: 'SSI',
+    level: 'AOW',
+    sampleNote: '조류가 부드러워서 산호 정원을 천천히 유영하며 거북이랑 눈을 맞췄어요.',
+    samplePhoto: '/demo/dive-turtle.webp',
+  },
+  {
+    handle: '@daniel_inst',
+    displayName: 'Daniel K.',
+    agency: 'SSI',
+    level: 'Instructor',
+    sampleNote: '팀 전체 중성부력 완벽! 안전정지 3분 동안 파란 빛내림이 정말 예뻤습니다.',
+    samplePhoto: '/demo/dive-palau-sharks.webp',
+  },
+  {
+    handle: '@hana_free',
+    displayName: '이하늘',
+    agency: 'AIDA',
+    level: 'AIDA 3',
+    sampleNote: '수면 휴식 호흡이 깊어져서 이퀄라이징이 아주 편안하게 풀린 세션이었어요.',
+    samplePhoto: '/demo/dive-freedive.webp',
+  },
+  {
+    handle: '@kenji_photo',
+    displayName: 'Kenji S.',
+    agency: 'NAUI',
+    level: 'Master',
+    sampleNote: '광각 렌즈로 정어리 떼 실루엣과 연산호 색감을 한 컷에 담았습니다.',
+    samplePhoto: '/demo/dive-sardines.webp',
+  },
+  {
+    handle: '@seoyeon_kr',
+    displayName: '박서연',
+    agency: 'PADI',
+    level: 'Rescue',
+    sampleNote: '서귀포 분홍 연산호 군락이 햇살을 받아서 환상적이었어요.',
+    samplePhoto: '/demo/dive-jeju-coral.webp',
+  },
+];
+
+export function buildLinkedBuddyTag(
+  friend: { handle: string; displayName: string; agency?: string; level?: string; sampleNote?: string; samplePhoto?: string },
+  diveCtx: { id: string; num: number; site: string; depthM: number; durationMin: number; species: string[] },
+): BuddyTag {
+  const cleanHandle = friend.handle.startsWith('@') ? friend.handle : `@${friend.handle}`;
+  return {
+    handle: cleanHandle,
+    displayName: friend.displayName,
+    agency: friend.agency ?? 'PADI',
+    level: friend.level ?? 'AOW',
+    linkedDiveId: `${diveCtx.id}-buddy-${cleanHandle.replace('@', '')}`,
+    linkedDiveSummary: {
+      diveNum: Math.max(12, diveCtx.num + 28),
+      depthM: Number(Math.max(5, diveCtx.depthM - 0.6).toFixed(1)),
+      durationMin: diveCtx.durationMin,
+      note: friend.sampleNote ?? `${diveCtx.site}에서 함께한 멋진 다이빙! 다음 투어도 같이 가요.`,
+      species: diveCtx.species,
+      photoPreviewUrl: friend.samplePhoto,
+      stampedBy: 'Daniel K. · Penida Blue Dive',
+    },
+  };
+}
 
 export const DEV_DIVER_ID = '11111111-1111-4111-8111-111111111111';
 export const DEV_INSTRUCTOR_ID = '22222222-2222-4222-8222-222222222222';
@@ -287,6 +369,29 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
     const exitTime = computeExitTime(entryTime, durationMin);
     const compModel = COMPUTERS[i % COMPUTERS.length];
     const pad = String(num).padStart(4, '0');
+    const diveSpecies = mode === 'scuba' ? SPECIES_SETS[i % SPECIES_SETS.length] : ['Green turtle'];
+    const siteName = mode === 'freedive' ? `${siteInfo.site} Buoy` : siteInfo.site;
+    const buddies: BuddyTag[] | undefined =
+      i < 12
+        ? [
+            buildLinkedBuddyTag(DEV_BUDDY_FRIENDS[i % DEV_BUDDY_FRIENDS.length], {
+              id: `d${num}`,
+              num,
+              site: siteName,
+              depthM,
+              durationMin,
+              species: diveSpecies,
+            }),
+            buildLinkedBuddyTag(DEV_BUDDY_FRIENDS[(i + 2) % DEV_BUDDY_FRIENDS.length], {
+              id: `d${num}`,
+              num,
+              site: siteName,
+              depthM,
+              durationMin,
+              species: diveSpecies,
+            }),
+          ]
+        : undefined;
     dives.push({
       id: `d${num}`,
       ownerId: DEV_DIVER_ID,
@@ -295,7 +400,7 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
       mode,
       tourId: tour.tourId,
       tourName: tour.tourName,
-      site: mode === 'freedive' ? `${siteInfo.site} Buoy` : siteInfo.site,
+      site: siteName,
       region: tour.region,
       country: tour.country,
       lat: siteInfo.lat,
@@ -323,13 +428,14 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
       computerModel: compModel,
       story: STORY_POOL[i % STORY_POOL.length],
       moods: MOOD_SETS[i % MOOD_SETS.length],
-      species: mode === 'scuba' ? SPECIES_SETS[i % SPECIES_SETS.length] : ['Green turtle'],
+      species: diveSpecies,
       photoKeys: [],
       photoPreviewUrl: DEMO_PHOTOS[i],
       photoTheme: siteInfo.theme,
       liked: i % 4 === 0,
       source: compModel ? 'computer' : 'manual',
-      stampIds: i < 16 ? [`st${i + 1}`] : [],
+      stampIds: i === 1 ? [`st${i + 1}`, 'st-shop-1'] : i < 16 ? [`st${i + 1}`] : [],
+      buddies,
       freediveDiscipline,
       freediveValue,
       buddyPresent,
@@ -358,7 +464,7 @@ export function generateDevStamps(dives: DiveRecord[], baseNowMs = Date.UTC(2026
     { issuer: '현우 @hw', agency: 'BUDDY', level: 'Preset', ink: 'navy', emblem: 'fin', shape: 'circle', type: 'buddy' },
   ];
 
-  return dives.slice(0, 16).map((d, idx) => {
+  const base = dives.slice(0, 16).map((d, idx) => {
     const info = issuers[idx % issuers.length];
     return {
       id: `st${idx + 1}`,
@@ -378,14 +484,39 @@ export function generateDevStamps(dives: DiveRecord[], baseNowMs = Date.UTC(2026
       border: idx % 2 === 0 ? 'double' : 'rope',
       state: idx === 15 ? 'revoked' : 'issued',
       message: idx === 15 ? '오발급으로 7일 내 회수됨' : `${d.site} 멋진 다이빙이었어요!`,
-    };
+    } as StampRecord;
   });
+
+  // Also attach a verified Dive Resort (Shop Owner) stamp on d149 alongside its Instructor stamp
+  if (dives[1]) {
+    base.push({
+      id: 'st-shop-1',
+      ownerId: DEV_DIVER_ID,
+      type: 'shop',
+      issuer: 'Penida Blue Dive',
+      agency: 'PADI 5★',
+      level: 'Dive Resort',
+      site: dives[1].site,
+      country: dives[1].country,
+      date: dives[1].date,
+      issuedAtMs: baseNowMs - 70 * 3_600_000,
+      diveId: dives[1].id,
+      ink: 'aqua',
+      emblem: 'manta',
+      shape: 'hexagon',
+      border: 'double',
+      state: 'issued',
+      message: 'Penida Blue 보트 투어 방문을 환영합니다! 🫧',
+    });
+  }
+
+  return base;
 }
 
 export function generateDevInstructorRequests(): StampRequestRecord[] {
   return [
-    { id: 'rq1', fromName: '지원 (Dev 다이버)', fromHandle: '@jiwon_dev', diveId: 'd150', site: 'Manta Point Buoy', date: '2026-12-12', state: 'pending' },
-    { id: 'rq2', fromName: 'Lucía M.', fromHandle: '@lucia_m', diveId: 'd149', site: 'Crystal Bay', date: '2026-12-11', state: 'pending' },
-    { id: 'rq3', fromName: '민지 K.', fromHandle: '@minji_dive', diveId: 'd148', site: 'SD Point', date: '2026-12-10', state: 'pending' },
+    { id: 'rq1', targetType: 'instructor', targetName: 'Daniel K.', fromName: '지원 (Dev 다이버)', fromHandle: '@jiwon_dev', diveId: 'd150', site: 'Manta Point Buoy', date: '2026-12-12', state: 'pending' },
+    { id: 'rq2', targetType: 'instructor', targetName: 'Daniel K.', fromName: 'Lucía M.', fromHandle: '@lucia_m', diveId: 'd149', site: 'Crystal Bay', date: '2026-12-11', state: 'pending' },
+    { id: 'rq3', targetType: 'shop', targetName: 'Penida Blue Dive', fromName: '민지 K.', fromHandle: '@minji_dive', diveId: 'd148', site: 'SD Point', date: '2026-12-10', state: 'pending' },
   ];
 }

@@ -12,6 +12,30 @@ export type DiveComputerBrand = 'perdix' | 'suunto' | 'garmin' | 'none';
 export type GasMixType = 'AIR' | 'EAN32' | 'EAN36' | 'CUSTOM';
 export type EntryType = 'boat' | 'shore' | 'drift' | 'liveaboard';
 
+export interface BuddyTag {
+  handle: string;
+  displayName: string;
+  agency?: string;
+  level?: string;
+  linkedDiveId?: string;
+  linkedDiveSummary?: {
+    diveNum: number;
+    depthM: number;
+    durationMin: number;
+    note: string;
+    species: string[];
+    photoPreviewUrl?: string;
+    stampedBy?: string;
+  };
+}
+
+export interface BubuCosmetics {
+  head: 'none' | 'beanie' | 'crown' | 'straw_hat';
+  face: 'none' | 'mask' | 'sunglasses' | 'snorkel';
+  back: 'none' | 'tank' | 'shell_pack' | 'camera';
+  aura: 'none' | 'bubbles' | 'stars' | 'plankton';
+}
+
 export interface GearAndGasDefaults {
   suit: string;
   weightKg: number;
@@ -118,6 +142,7 @@ export interface DiveRecord {
   liked?: boolean;
   source: 'computer' | 'manual';
   stampIds: string[];
+  buddies?: BuddyTag[];
   freediveDiscipline?: FreediveDiscipline;
   freediveValue?: number;
   buddyPresent: boolean;
@@ -146,6 +171,8 @@ export interface StampRecord {
 
 export interface StampRequestRecord {
   id: string;
+  targetType?: 'instructor' | 'shop';
+  targetName?: string;
   fromName: string;
   fromHandle: string;
   diveId: string;
