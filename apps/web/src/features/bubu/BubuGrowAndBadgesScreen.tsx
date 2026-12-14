@@ -18,6 +18,7 @@ interface BubuGrowAndBadgesScreenProps {
   profile: DevAccountProfile;
   locale: Locale;
   diveCount: number;
+  stampCount: number;
   xp: number;
   pearls: number;
   cosmetics: BubuCosmetics;
@@ -27,6 +28,7 @@ interface BubuGrowAndBadgesScreenProps {
   justLeveledUp: boolean;
   onClaimXpActivity: (act: BubuXpActivity) => void;
   onEquipOrBuyCosmetic: (slot: keyof BubuCosmetics, value: string, cost: number, name: string) => void;
+  onGoStamps: () => void;
   onGoWorld: () => void;
   onGoSettings: () => void;
   onToast: (msg: string) => void;
@@ -44,6 +46,7 @@ export function BubuGrowAndBadgesScreen({
   profile,
   locale,
   diveCount,
+  stampCount,
   xp,
   pearls,
   cosmetics,
@@ -53,6 +56,7 @@ export function BubuGrowAndBadgesScreen({
   justLeveledUp,
   onClaimXpActivity,
   onEquipOrBuyCosmetic,
+  onGoStamps,
   onGoWorld,
   onGoSettings,
   onToast,
@@ -150,7 +154,7 @@ export function BubuGrowAndBadgesScreen({
           })}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -160,11 +164,17 @@ export function BubuGrowAndBadgesScreen({
             <AppIcon name="award" size={14} color="#fff" />
             <span>{wardrobeOpen ? '옷장 닫기' : '부부 꾸미기'}</span>
           </button>
-          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoWorld}>
+          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoStamps}>
+            <AppIcon name="stamp" size={14} color="#C2621F" />
+            <span>받은 도장 ({stampCount})</span>
+          </button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 40, fontSize: 12 }} onClick={onGoWorld}>
             <AppIcon name="world" size={14} /> 월드맵
           </button>
-          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoSettings}>
-            <AppIcon name="settings" size={14} /> 설정
+          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 40, fontSize: 12 }} onClick={onGoSettings}>
+            <AppIcon name="settings" size={14} /> 프로필·설정
           </button>
         </div>
 

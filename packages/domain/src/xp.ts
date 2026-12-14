@@ -159,16 +159,6 @@ export const BUBU_XP_ACTIVITIES: BubuXpActivity[] = [
     pearls: 25,
     actionType: 'log',
   },
-  {
-    id: 'act-gear-care',
-    kind: 'gear_rinse',
-    mascot: 'sumi',
-    title: '다이브 장비 & 호흡기 점검',
-    subtitle: 'O-링·호스·컴퓨터 배터리 점검 기록 남기기',
-    xp: 35,
-    pearls: 15,
-    actionType: 'claim',
-  },
 ];
 
 export interface BubuCosmeticItem {

@@ -113,6 +113,7 @@ export function App() {
   const [worldFocusRegionId, setWorldFocusRegionId] = useState<string | null>(null);
   const [inlineQrInput, setInlineQrInput] = useState('');
   const [inlineShopQrInput, setInlineShopQrInput] = useState('');
+  const [stampTypeFilter, setStampTypeFilter] = useState<'all' | 'instructor' | 'shop' | 'buddy'>('all');
   const [buddyModal, setBuddyModal] = useState<{ dive: DiveRecord; buddy: BuddyTag } | null>(null);
   const [accountModal, setAccountModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -1064,43 +1065,92 @@ export function App() {
         {tab === 'stamps' && !isInstructor && !isResort && (
           <>
             <div className="card card-paper">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <AppIcon name="stamp" size={19} color="#C2621F" />
-                <h2 style={{ margin: 0, fontSize: 18 }}>{t('stamp.book_title')}</h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 34 }} onClick={() => setTab('bubu')}>
+                  <AppIcon name="back" size={13} /> Bubu
+                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <AppIcon name="stamp" size={18} color="#C2621F" />
+                  <strong style={{ fontSize: 16 }}>받은 도장 모아보기</strong>
+                </div>
+                <span className="pill">{stamps.filter((s) => s.state === 'issued').length}개</span>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--p-text-sub)', marginBottom: 12 }}>
-                수집 {stamps.filter((s) => s.state === 'issued').length} / 160 · 회수 {stamps.filter((s) => s.state === 'revoked').length}건
+
+              <div style={{ fontSize: 12, color: 'var(--p-text-sub)', marginBottom: 10 }}>
+                강사 {stamps.filter((s) => s.type === 'instructor' && s.state === 'issued').length} · 리조트 {stamps.filter((s) => s.type === 'shop' && s.state === 'issued').length} · 버디 {stamps.filter((s) => s.type === 'buddy' && s.state === 'issued').length} (탭하면 해당 다이브 로그로 이동)
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                {stamps.map((st) => (
-                  <div
-                    key={st.id}
+
+              <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
+                {([
+                  ['all', '전체'],
+                  ['instructor', '강사 도장'],
+                  ['shop', '리조트 도장'],
+                  ['buddy', '버디 도장'],
+                ] as const).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className="pill"
+                    onClick={() => setStampTypeFilter(k)}
                     style={{
-                      border: '1px solid var(--p-border)',
-                      borderRadius: 12,
-                      padding: 6,
-                      textAlign: 'center',
-                      opacity: st.state === 'revoked' ? 0.45 : 1,
-                      filter: st.state === 'revoked' ? 'grayscale(1)' : 'none',
+                      minHeight: 34,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      border: '1.5px solid',
+                      borderColor: stampTypeFilter === k ? '#C2621F' : 'var(--p-border)',
+                      background: stampTypeFilter === k ? '#FFF3DF' : '#FFFDF8',
+                      color: stampTypeFilter === k ? '#9B6207' : 'var(--p-text)',
                     }}
                   >
-                    <StampSvg
-                      design={{
-                        shape: st.shape,
-                        border: st.border,
-                        ink: st.ink,
-                        emblem: st.emblem,
-                        topText: st.issuer,
-                        bottomText: st.country,
-                        texture: 2,
-                        signature: false,
-                        sigPath: '',
-                      }}
-                      size={74}
-                    />
-                    <div style={{ fontSize: 10, fontWeight: 800 }}>{st.state === 'revoked' ? '회수됨' : st.site.slice(0, 10)}</div>
-                  </div>
+                    {lbl}
+                  </button>
                 ))}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {stamps
+                  .filter((st) => stampTypeFilter === 'all' || st.type === stampTypeFilter)
+                  .map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDiveId(st.diveId);
+                        setTab('detail');
+                      }}
+                      style={{
+                        border: '1px solid var(--p-border)',
+                        borderRadius: 14,
+                        padding: '8px 5px',
+                        textAlign: 'center',
+                        background: '#FFFDF8',
+                        opacity: st.state === 'revoked' ? 0.45 : 1,
+                        filter: st.state === 'revoked' ? 'grayscale(1)' : 'none',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <StampSvg
+                        design={{
+                          shape: st.shape,
+                          border: st.border,
+                          ink: st.ink,
+                          emblem: st.emblem,
+                          topText: st.issuer.slice(0, 14).toUpperCase(),
+                          bottomText: st.type === 'shop' ? 'RESORT' : st.country,
+                          texture: 2,
+                          signature: false,
+                          sigPath: '',
+                        }}
+                        size={74}
+                      />
+                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--p-text)', marginTop: 2 }}>
+                        {st.state === 'revoked' ? '회수됨' : st.issuer.slice(0, 11)}
+                      </div>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: st.type === 'shop' ? '#0D9E88' : '#C2621F' }}>
+                        {st.type === 'shop' ? '리조트' : st.type === 'buddy' ? '버디' : '강사'} · {st.site.slice(0, 8)}
+                      </div>
+                    </button>
+                  ))}
               </div>
             </div>
             <div className="legal-note">{t('stamp.verify_note')}</div>
@@ -1230,6 +1280,7 @@ export function App() {
             profile={profile}
             locale={locale}
             diveCount={dives.length}
+            stampCount={stamps.filter((s) => s.state === 'issued').length}
             xp={xp}
             pearls={pearls}
             cosmetics={cosmetics}
@@ -1239,6 +1290,7 @@ export function App() {
             justLeveledUp={justLeveledUp}
             onClaimXpActivity={handleClaimXpActivity}
             onEquipOrBuyCosmetic={handleEquipOrBuyCosmetic}
+            onGoStamps={() => setTab('stamps')}
             onGoWorld={() => setTab('world')}
             onGoSettings={() => setTab('settings')}
             onToast={showToast}

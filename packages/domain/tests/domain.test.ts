@@ -12,8 +12,10 @@ import {
   evaluateNewBadges,
   generateDevDiverDives,
   generateDevStamps,
+  getAllBookSpecies,
   getAllUniqueSpecies,
   getWorldCountries,
+  MARINE_GUIDE_BOOKS,
   validateStampIssue,
   WORLD_DIVE_REGIONS,
   WORLD_LANGUAGES,
@@ -139,7 +141,7 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
     expect(stamps.some((s) => s.type === 'shop' && s.diveId === 'd149')).toBe(true);
   });
 
-  it('computes Bubu level, evolution stage, XP quests, and cosmetic catalog safely', () => {
+  it('computes Bubu level, evolution stage, 5 XP quests, cosmetic catalog, and 8 multi-book marine guides safely', () => {
     const p1 = computeBubuLevelProgress(0);
     expect(p1.level).toBe(1);
     expect(p1.stage).toBe(1);
@@ -148,8 +150,12 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
     expect(p4.stage).toBe(4);
     const p5 = computeBubuLevelProgress(7000);
     expect(p5.stage).toBe(5);
-    expect(BUBU_XP_ACTIVITIES.length).toBeGreaterThanOrEqual(6);
+    expect(BUBU_XP_ACTIVITIES).toHaveLength(5);
     expect(BUBU_COSMETIC_SHOP.length).toBeGreaterThanOrEqual(12);
+    expect(MARINE_GUIDE_BOOKS).toHaveLength(8);
+    expect(getAllBookSpecies().length).toBeGreaterThanOrEqual(120);
+    const nudiBook = MARINE_GUIDE_BOOKS.find((b) => b.id === 'book-nudibranch')!;
+    expect(nudiBook.species.length).toBeGreaterThanOrEqual(24);
   });
 });
 
