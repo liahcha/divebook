@@ -8,6 +8,36 @@ export type StampBorder = 'solid' | 'double' | 'dashed' | 'rope' | 'bubble';
 export type StampInk = 'coral' | 'navy' | 'forest' | 'sunset' | 'aqua' | 'ink' | 'burgundy' | 'violet';
 export type StampEmblem = 'manta' | 'turtle' | 'anchor' | 'fin' | 'mask' | 'bubble' | 'shark' | 'coral';
 export type FreediveDiscipline = 'CWT' | 'FIM' | 'STA' | 'DYN';
+export type DiveComputerBrand = 'perdix' | 'suunto' | 'garmin' | 'none';
+export type GasMixType = 'AIR' | 'EAN32' | 'EAN36' | 'CUSTOM';
+export type EntryType = 'boat' | 'shore' | 'drift' | 'liveaboard';
+
+export interface GearAndGasDefaults {
+  suit: string;
+  weightKg: number;
+  tank: string;
+  gasMix: GasMixType;
+  o2Pct: number;
+  entryType: EntryType;
+  startBar: number;
+  endBar: number;
+  safetyStop: boolean;
+}
+
+export interface DiveComputerConfig {
+  brand: DiveComputerBrand;
+  modelName: string;
+  connectionType: 'ble' | 'cloud' | 'file';
+  connected: boolean;
+  deviceId?: string;
+  lastSyncedAt?: string;
+  autoImportOnNewLog: boolean;
+}
+
+export interface UserDiveSettings {
+  defaults: GearAndGasDefaults;
+  computer: DiveComputerConfig;
+}
 
 export interface DevAccountProfile {
   id: string;
@@ -47,6 +77,8 @@ export interface DiveRecord {
   offlineClientId: string;
   num: number;
   mode: DiveMode;
+  tourId: string;
+  tourName: string;
   site: string;
   region: string;
   country: string;
@@ -54,15 +86,31 @@ export interface DiveRecord {
   lng: number;
   accuracyM: number;
   date: string;
+  entryTime?: string;
   timestampMs: number;
   depthM: number;
+  avgDepthM?: number;
   durationMin: number;
   tempC: number;
   visM: number;
+  startBar?: number;
+  endBar?: number;
+  suit?: string;
+  weightKg?: number;
+  tank?: string;
+  gasMix?: GasMixType;
+  o2Pct?: number;
+  entryType?: EntryType;
+  safetyStop?: boolean;
+  currentLevel?: 'calm' | 'moderate' | 'strong';
+  computerModel?: string;
   story: [string, string, string];
   moods: string[];
   species: string[];
   photoKeys: string[];
+  photoPreviewUrl?: string;
+  photoTheme?: 'reef' | 'manta' | 'deep' | 'sunset' | 'kelp' | 'wall';
+  liked?: boolean;
   source: 'computer' | 'manual';
   stampIds: string[];
   freediveDiscipline?: FreediveDiscipline;
@@ -110,4 +158,25 @@ export const INK_PRESETS: Record<StampInk, { name: string; hex: string }> = {
   ink:      { name: '블랙잉크', hex: '#2B2B2B' },
   burgundy: { name: '버건디',   hex: '#7A2E3C' },
   violet:   { name: '바이올렛', hex: '#5B4A8F' },
+};
+
+export const DEFAULT_USER_DIVE_SETTINGS: UserDiveSettings = {
+  defaults: {
+    suit: '3mm 풀슈트',
+    weightKg: 4,
+    tank: '12L 알루미늄',
+    gasMix: 'EAN32',
+    o2Pct: 32,
+    entryType: 'boat',
+    startBar: 200,
+    endBar: 50,
+    safetyStop: true,
+  },
+  computer: {
+    brand: 'none',
+    modelName: '미연결 (수동 입력 기본)',
+    connectionType: 'ble',
+    connected: false,
+    autoImportOnNewLog: false,
+  },
 };

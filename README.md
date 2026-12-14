@@ -73,11 +73,18 @@ divebook/
 │     │  ├─ manifest.webmanifest            # iOS/Android 홈 화면 설치용 웹 앱 매니페스트
 │     │  └─ offline-packs/nusa-penida.json  # Cloudflare Static Assets 무료 서빙용 오프라인 지역 팩
 │     ├─ src/
-│     │  ├─ components/                     # BubuSvg.tsx (5단계×6표정 + 친구 5종), StampSvg.tsx (실시간 벡터 도장)
-│     │  ├─ features/auth/LoginScreen.tsx   # Supabase Auth(이메일/회원가입/매직링크/OAuth) + 개발용 원클릭 로그인
+│     │  ├─ components/                     # BubuSvg.tsx, StampSvg.tsx, BadgeIcon.tsx (커스텀 벡터 뱃지 18종)
+│     │  ├─ features/
+│     │  │  ├─ auth/LoginScreen.tsx         # Supabase Auth + 개발용 원클릭 로그인
+│     │  │  ├─ logbook/InstaFeedScreen.tsx  # 인스타그램 스타일 피드 (이미지 HUD 오버레이 + 3열 그리드)
+│     │  │  ├─ logbook/TourViews.tsx        # 투어(트립)별 로그 모아보기 + 투어 상세
+│     │  │  ├─ logbook/ScubaLogComposer.tsx # 수동 입력 기본 + 내 기본 세팅 + 투어 이전 로그 가져오기
+│     │  │  └─ settings/SettingsScreen.tsx  # 페르딕스·순토·가민 연동 설정 + 내 기본 장비/나이트록스 저장
 │     │  ├─ lib/
 │     │  │  ├─ auth.ts                      # 통합 세션 관리 (Supabase Auth + Dev Quick Login)
 │     │  │  ├─ db-local.ts                  # Dexie.js(IndexedDB) 오프라인 스토어 + 150로그 시드 + Sync Queue
+│     │  │  ├─ dive-computer.ts             # Shearwater Perdix / Suunto / Garmin BLE·파일 파서
+│     │  │  ├─ user-settings.ts             # 사용자 기본 다이빙 세팅 및 컴퓨터 연동 저장
 │     │  │  ├─ image-compress.ts            # 브라우저 Canvas WebP 압축 (~150KB, Supabase 무료 1GB 최적화)
 │     │  │  ├─ storage.ts                   # 스토리지 어댑터 (MVP: Supabase Storage → 확장: Cloudflare R2)
 │     │  │  └─ supabase.ts                  # Supabase 브라우저 클라이언트 (publishable 키 전용)

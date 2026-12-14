@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applySafeXp,
+  BADGES_CATALOG,
   DEV_ACCOUNTS,
   evaluateNewBadges,
   generateDevDiverDives,
@@ -123,5 +124,22 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
     expect(soloFreedive.length).toBeGreaterThanOrEqual(2);
     expect(stamps).toHaveLength(16);
     expect(stamps.some((s) => s.state === 'revoked')).toBe(true);
+  });
+});
+
+describe('Custom Badges & Tour/Gear Seed Integrity', () => {
+  it('defines 18 badges with distinct iconKey values', () => {
+    expect(BADGES_CATALOG).toHaveLength(18);
+    expect(new Set(BADGES_CATALOG.map((b) => b.iconKey)).size).toBe(18);
+  });
+
+  it('groups 150 dives into 6 tours with scuba gear and nitrox metadata', () => {
+    const dives = generateDevDiverDives();
+    const tours = new Set(dives.map((d) => d.tourId));
+    expect(tours.size).toBe(6);
+    const sampleScuba = dives.find((d) => d.mode === 'scuba')!;
+    expect(sampleScuba.suit).toBeTruthy();
+    expect(sampleScuba.gasMix).toBeTruthy();
+    expect(sampleScuba.startBar).toBeGreaterThan(0);
   });
 });

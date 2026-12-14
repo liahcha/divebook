@@ -1,0 +1,297 @@
+import { useMemo, useState } from 'react';
+import type { DiveRecord } from '@divebook/domain';
+import { BubuSvg } from '../../components/BubuSvg';
+
+interface InstaFeedScreenProps {
+  dives: DiveRecord[];
+  handle: string;
+  onSelectDive: (diveId: string) => void;
+  onToggleLike: (diveId: string) => void;
+  onOpenTour: (tourId: string) => void;
+  onOpenToursTab: () => void;
+}
+
+function getThemeClass(d: DiveRecord): string {
+  if (d.mode === 'freedive') return 'ig-theme-fd';
+  switch (d.photoTheme) {
+    case 'manta': return 'ig-theme-manta';
+    case 'deep': return 'ig-theme-deep';
+    case 'sunset': return 'ig-theme-sunset';
+    case 'kelp': return 'ig-theme-kelp';
+    case 'wall': return 'ig-theme-wall';
+    default: return 'ig-theme-reef';
+  }
+}
+
+function UnderwaterDecor({ theme, isFreedive }: { theme?: DiveRecord['photoTheme']; isFreedive: boolean }) {
+  return (
+    <svg
+      width="100%"
+      height="100%"
+      viewBox="0 0 360 270"
+      preserveAspectRatio="xMidYMid slice"
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.28 }}
+      aria-hidden="true"
+    >
+      <circle cx="64" cy="60" r="36" fill="#FFFFFF" opacity="0.25" />
+      <circle cx="290" cy="86" r="18" fill="#FFFFFF" opacity="0.22" />
+      <circle cx="310" cy="54" r="9" fill="#FFFFFF" opacity="0.35" />
+      {isFreedive ? (
+        <path d="M 180 20 V 240 M 168 95 Q 180 75 192 95" stroke="#FFFFFF" strokeWidth="3" strokeDasharray="6 6" fill="none" />
+      ) : theme === 'manta' ? (
+        <path d="M 110 120 C 145 86 170 86 184 98 C 198 86 225 86 258 120 C 225 142 200 152 184 152 C 168 152 145 142 110 120 Z M 184 152 L 184 190" fill="#FFFFFF" />
+      ) : (
+        <g fill="#FFFFFF">
+          <ellipse cx="180" cy="135" rx="34" ry="20" />
+          <polygon points="212,135 236,118 236,152" />
+          <ellipse cx="105" cy="165" rx="16" ry="9" opacity="0.7" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+export function InstaFeedScreen({
+  dives,
+  handle,
+  onSelectDive,
+  onToggleLike,
+  onOpenTour,
+  onOpenToursTab,
+}: InstaFeedScreenProps) {
+  const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
+  const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'freedive'>('all');
+  const [limit, setLimit] = useState(18);
+
+  const scubaCount = useMemo(() => dives.filter((d) => d.mode === 'scuba').length, [dives]);
+  const fdCount = useMemo(() => dives.filter((d) => d.mode === 'freedive').length, [dives]);
+  const filtered = useMemo(() => {
+    const base = modeFilter === 'all' ? dives : dives.filter((d) => d.mode === modeFilter);
+    return base;
+  }, [dives, modeFilter]);
+
+  const visible = filtered.slice(0, limit);
+
+  return (
+    <div>
+      {/* View Switcher Bar */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 10 }}>
+        <button
+          type="button"
+          onClick={() => setLayout('feed')}
+          style={{
+            minHeight: 44,
+            borderRadius: 12,
+            border: '1.5px solid',
+            borderColor: layout === 'feed' ? 'var(--c-primary)' : 'var(--c-border)',
+            background: layout === 'feed' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
+            fontWeight: 800,
+            fontSize: 12,
+            cursor: 'pointer',
+          }}
+        >
+          📸 인스타 피드
+        </button>
+        <button
+          type="button"
+          onClick={() => setLayout('grid')}
+          style={{
+            minHeight: 44,
+            borderRadius: 12,
+            border: '1.5px solid',
+            borderColor: layout === 'grid' ? 'var(--c-primary)' : 'var(--c-border)',
+            background: layout === 'grid' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
+            fontWeight: 800,
+            fontSize: 12,
+            cursor: 'pointer',
+          }}
+        >
+          ▦ 3열 그리드
+        </button>
+        <button
+          type="button"
+          onClick={onOpenToursTab}
+          style={{
+            minHeight: 44,
+            borderRadius: 12,
+            border: '1.5px solid var(--c-border)',
+            background: 'var(--c-surface)',
+            fontWeight: 800,
+            fontSize: 12,
+            cursor: 'pointer',
+          }}
+        >
+          🧳 투어 모아보기
+        </button>
+      </div>
+
+      {/* Mode Filters */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
+        {([
+          ['all', `전체 (${dives.length})`],
+          ['scuba', `🤿 스쿠버 (${scubaCount})`],
+          ['freedive', `🫁 프리 (${fdCount})`],
+        ] as const).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => {
+              setModeFilter(k);
+              setLimit(18);
+            }}
+            className="pill"
+            style={{
+              minHeight: 38,
+              cursor: 'pointer',
+              border: '1.5px solid',
+              borderColor: modeFilter === k ? 'var(--c-primary)' : 'var(--c-border)',
+              background: modeFilter === k ? 'var(--c-primary-soft)' : 'var(--c-surface)',
+              color: modeFilter === k ? 'var(--c-primary-deep)' : 'var(--c-text)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 1. Instagram Full Feed */}
+      {layout === 'feed' && (
+        <div>
+          {visible.map((d) => (
+            <article key={d.id} className="ig-card">
+              <div className="ig-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--c-primary-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                    <BubuSvg stage={3} expression="idle" size={32} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 800, lineHeight: '16px' }}>
+                      {handle} <span style={{ color: 'var(--c-text-sub)', fontWeight: 700 }}>· #{d.num}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTour(d.tourId)}
+                      style={{ border: 'none', background: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)', cursor: 'pointer' }}
+                    >
+                      🧳 {d.tourName} ▸
+                    </button>
+                  </div>
+                </div>
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>{d.date}</span>
+              </div>
+
+              {/* Photo / Visual Surface with Overlaid Location + Depth + Dive Time HUD */}
+              <div
+                className={`ig-visual ${d.photoPreviewUrl ? '' : getThemeClass(d)}`}
+                style={d.photoPreviewUrl ? { backgroundImage: `url(${d.photoPreviewUrl})` } : undefined}
+                onClick={() => onSelectDive(d.id)}
+              >
+                {!d.photoPreviewUrl && <UnderwaterDecor theme={d.photoTheme} isFreedive={d.mode === 'freedive'} />}
+
+                <div className="ig-hud-top">
+                  <div className="ig-glass">
+                    📍 {d.site} · {d.region}
+                  </div>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <span className="ig-glass">
+                      {d.mode === 'freedive' ? `🫁 ${d.freediveDiscipline ?? 'CWT'}` : d.gasMix === 'AIR' ? 'Air' : `${d.gasMix ?? 'EAN32'}`}
+                    </span>
+                    {d.stampIds.length > 0 && <span className="ig-glass">🔖</span>}
+                  </div>
+                </div>
+
+                <div className="ig-hud-bottom">
+                  <div>
+                    <div className="ig-metric-val">{d.depthM}m</div>
+                    <div className="ig-metric-lbl">최대수심</div>
+                  </div>
+                  <div>
+                    <div className="ig-metric-val">{d.durationMin}분</div>
+                    <div className="ig-metric-lbl">다이브타임</div>
+                  </div>
+                  <div>
+                    <div className="ig-metric-val">{d.tempC}°C</div>
+                    <div className="ig-metric-lbl">수온</div>
+                  </div>
+                  <div>
+                    <div className="ig-metric-val">{d.visM}m</div>
+                    <div className="ig-metric-lbl">시야</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="ig-body">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => onToggleLike(d.id)}
+                      style={{ border: 'none', background: 'none', fontSize: 18, cursor: 'pointer', padding: '2px 4px', minHeight: 36 }}
+                      aria-label="좋아요"
+                    >
+                      {d.liked ? '❤️' : '🤍'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectDive(d.id)}
+                      className="pill"
+                      style={{ border: 'none', cursor: 'pointer', minHeight: 34 }}
+                    >
+                      📖 로그 상세
+                    </button>
+                  </div>
+                  {d.mode === 'scuba' && (
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>
+                      {d.suit ?? '3mm'} · {d.weightKg ?? 4}kg · {d.startBar ?? 200}→{d.endBar ?? 55}bar
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>
+                  {d.story.filter(Boolean).slice(0, 2).join(' — ')}
+                </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--c-primary-deep)', fontWeight: 700 }}>
+                  {d.species.map((sp) => (
+                    <span key={sp}>#{sp.replace(/\s+/g, '')}</span>
+                  ))}
+                  {d.computerModel && <span style={{ color: 'var(--c-text-sub)' }}>· ⌚ {d.computerModel}</span>}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* 2. Instagram 3-Column Photo Grid */}
+      {layout === 'grid' && (
+        <div className="ig-grid-3">
+          {visible.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className={`ig-grid-tile ${d.photoPreviewUrl ? '' : getThemeClass(d)}`}
+              style={d.photoPreviewUrl ? { backgroundImage: `url(${d.photoPreviewUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+              onClick={() => onSelectDive(d.id)}
+            >
+              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(8,18,28,.75) 0%, transparent 60%)' }} />
+              <div style={{ position: 'absolute', top: 6, right: 6, fontSize: 10, fontWeight: 800, color: '#fff', background: 'rgba(0,0,0,.4)', borderRadius: 6, padding: '1px 5px' }}>
+                #{d.num}
+              </div>
+              <div style={{ position: 'absolute', bottom: 6, left: 6, right: 6, color: '#fff' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.site}</div>
+                <div style={{ fontSize: 10, opacity: 0.9, fontWeight: 700 }}>{d.depthM}m · {d.durationMin}분</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visible.length < filtered.length && (
+        <button type="button" className="btn btn-white" style={{ marginTop: 12 }} onClick={() => setLimit((n) => n + 24)}>
+          로그 24건 더 보기 ({visible.length} / {filtered.length})
+        </button>
+      )}
+    </div>
+  );
+}

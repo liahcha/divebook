@@ -1,7 +1,9 @@
 import type {
   DevAccountProfile,
   DiveRecord,
+  EntryType,
   FreediveDiscipline,
+  GasMixType,
   StampDesign,
   StampEmblem,
   StampInk,
@@ -66,35 +68,125 @@ export const DEV_INSTRUCTOR_STAMP_DESIGN: StampDesign = {
   sigPath: 'M 32 76 Q 48 64 56 75 T 84 71',
 };
 
-const GLOBAL_SITES = [
-  { site: 'Manta Point', region: 'Nusa Penida', country: 'ID', lat: -8.80216, lng: 115.54431, temp: 26, vis: 18 },
-  { site: 'Crystal Bay', region: 'Nusa Penida', country: 'ID', lat: -8.7145, lng: 115.4581, temp: 22, vis: 24 },
-  { site: 'SD Point', region: 'Nusa Penida', country: 'ID', lat: -8.6712, lng: 115.5124, temp: 27, vis: 20 },
-  { site: '문섬 한개창', region: 'Jeju', country: 'KR', lat: 33.2269, lng: 126.5653, temp: 21, vis: 13 },
-  { site: '범섬 본섬', region: 'Jeju', country: 'KR', lat: 33.2175, lng: 126.5162, temp: 20, vis: 14 },
-  { site: 'Zamami Reef', region: 'Okinawa', country: 'JP', lat: 26.2289, lng: 127.3025, temp: 27, vis: 28 },
-  { site: 'Blue Corner', region: 'Palau', country: 'PW', lat: 7.1362, lng: 134.2211, temp: 29, vis: 30 },
-  { site: 'Pescador Island', region: 'Moalboal', country: 'PH', lat: 9.9244, lng: 123.3426, temp: 28, vis: 22 },
-  { site: 'Barracuda Point', region: 'Sipadan', country: 'MY', lat: 4.1149, lng: 118.6288, temp: 29, vis: 26 },
+interface TourTemplate {
+  tourId: string;
+  tourName: string;
+  region: string;
+  country: string;
+  sites: Array<{ site: string; lat: number; lng: number; temp: number; vis: number; theme: DiveRecord['photoTheme'] }>;
+  suit: string;
+  weightKg: number;
+  gasMix: GasMixType;
+  o2Pct: number;
+  entryType: EntryType;
+}
+
+const TOURS: TourTemplate[] = [
+  {
+    tourId: 'tour-2026-12-penida',
+    tourName: '2026.12 누사 페니다 만타 투어',
+    region: 'Nusa Penida',
+    country: 'ID',
+    sites: [
+      { site: 'Manta Point', lat: -8.80216, lng: 115.54431, temp: 26, vis: 20, theme: 'manta' },
+      { site: 'Crystal Bay', lat: -8.7145, lng: 115.4581, temp: 22, vis: 25, theme: 'deep' },
+      { site: 'SD Point', lat: -8.6712, lng: 115.5124, temp: 27, vis: 22, theme: 'reef' },
+    ],
+    suit: '3mm 풀슈트',
+    weightKg: 4,
+    gasMix: 'EAN32',
+    o2Pct: 32,
+    entryType: 'boat',
+  },
+  {
+    tourId: 'tour-2026-10-jeju',
+    tourName: '2026.10 제주 서귀포 연산호 투어',
+    region: 'Jeju',
+    country: 'KR',
+    sites: [
+      { site: '문섬 한개창', lat: 33.2269, lng: 126.5653, temp: 21, vis: 14, theme: 'kelp' },
+      { site: '범섬 본섬', lat: 33.2175, lng: 126.5162, temp: 20, vis: 15, theme: 'wall' },
+      { site: '섶섬 작은한개창', lat: 33.2298, lng: 126.6012, temp: 21, vis: 13, theme: 'sunset' },
+    ],
+    suit: '5mm 풀슈트',
+    weightKg: 6,
+    gasMix: 'AIR',
+    o2Pct: 21,
+    entryType: 'boat',
+  },
+  {
+    tourId: 'tour-2026-08-okinawa',
+    tourName: '2026.08 오키나와 케라마 블루 투어',
+    region: 'Okinawa',
+    country: 'JP',
+    sites: [
+      { site: 'Zamami Reef', lat: 26.2289, lng: 127.3025, temp: 28, vis: 30, theme: 'reef' },
+      { site: 'Aka Island Coral', lat: 26.1971, lng: 127.2799, temp: 28, vis: 28, theme: 'sunset' },
+    ],
+    suit: '3mm 풀슈트',
+    weightKg: 4,
+    gasMix: 'EAN32',
+    o2Pct: 32,
+    entryType: 'boat',
+  },
+  {
+    tourId: 'tour-2026-05-palau',
+    tourName: '2026.05 팔라우 리브어보드',
+    region: 'Palau',
+    country: 'PW',
+    sites: [
+      { site: 'Blue Corner', lat: 7.1362, lng: 134.2211, temp: 29, vis: 32, theme: 'wall' },
+      { site: 'German Channel', lat: 7.1145, lng: 134.2591, temp: 29, vis: 26, theme: 'manta' },
+      { site: 'Ulong Channel', lat: 7.2899, lng: 134.2504, temp: 29, vis: 28, theme: 'deep' },
+    ],
+    suit: '3mm 쇼티',
+    weightKg: 3,
+    gasMix: 'EAN32',
+    o2Pct: 32,
+    entryType: 'liveaboard',
+  },
+  {
+    tourId: 'tour-2026-03-moalboal',
+    tourName: '2026.03 세부 모알보알 정어리 투어',
+    region: 'Moalboal',
+    country: 'PH',
+    sites: [
+      { site: 'Pescador Island', lat: 9.9244, lng: 123.3426, temp: 28, vis: 24, theme: 'deep' },
+      { site: 'Panagsama Wall', lat: 9.9511, lng: 123.3652, temp: 28, vis: 20, theme: 'wall' },
+    ],
+    suit: '3mm 풀슈트',
+    weightKg: 4,
+    gasMix: 'AIR',
+    o2Pct: 21,
+    entryType: 'shore',
+  },
+  {
+    tourId: 'tour-2026-01-sipadan',
+    tourName: '2026.01 시파단 바라쿠다 투어',
+    region: 'Sipadan',
+    country: 'MY',
+    sites: [
+      { site: 'Barracuda Point', lat: 4.1149, lng: 118.6288, temp: 29, vis: 27, theme: 'reef' },
+      { site: 'South Point', lat: 4.1088, lng: 118.6261, temp: 29, vis: 25, theme: 'sunset' },
+    ],
+    suit: '3mm 풀슈트',
+    weightKg: 4,
+    gasMix: 'EAN32',
+    o2Pct: 32,
+    entryType: 'drift',
+  },
 ];
 
 const STORY_POOL: Array<[string, string, string]> = [
-  ['물속이 조용해지는 순간', '거대한 그림자가 머리 위를 지났다', '숨을 아껴 쓰고 싶었던 7분'],
-  ['햇살이 모래 바닥에 춤췄다', '청소놀래기들이 바쁘게 움직였다', '출수할 때까지 마음이 고요했다'],
-  ['조류에 몸을 맡기고 날아갔다', '산호 언덕 너머 거북이 두 마리', '오늘 바다도 오래 기억될 듯'],
-  ['연산호 숲이 분홍빛으로 흔들렸다', '시야가 트이며 푸른 벽이 열렸다', '버디와 하이파이브로 마무리'],
-  ['호흡을 가다듬고 천천히 하강했다', '20m를 지나며 온몸이 가벼워졌다', '수면 휴식 때 본 하늘이 눈부셨다'],
-  ['부이 라인을 따라 고요하게 내려갔다', '이퀄라이징이 부드럽게 이어졌다', '기록보다 편안함이 좋았던 세션'],
+  ['물속이 조용해지는 순간', '거대한 만타 그림자가 머리 위를 스쳤다', '숨을 아껴 쓰고 싶었던 7분'],
+  ['햇살이 모래 바닥에 춤췄다', '청소놀래기들이 바쁘게 움직였다', '잔압 65bar 여유 있게 안전정지 완료'],
+  ['조류에 몸을 맡기고 날아갔다', '산호 언덕 너머 거북이 두 마리', 'EAN32 덕에 20m 대 체류가 아주 편했다'],
+  ['연산호 숲이 분홍빛으로 흔들렸다', '시야가 트이며 푸른 벽이 열렸다', '출수 후 보트 위 따뜻한 차가 최고'],
+  ['호흡을 가다듬고 천천히 하강했다', '20m를 지나며 온몸이 가벼워졌다', '이퀄라이징이 매끄러웠던 버디 세션'],
+  ['부이 라인을 따라 고요하게 내려갔다', '수면 휴식 때 본 하늘이 눈부셨다', '기록보다 편안함이 좋았던 하루'],
 ];
 
-const MOOD_SETS = [
-  ['감동', '평온'],
-  ['평온'],
-  ['추움', '조류'],
-  ['놀람', '집중'],
-  ['집중', '평온'],
-];
-
+const MOOD_SETS = [['감동', '평온'], ['평온'], ['추움', '조류'], ['놀람', '집중'], ['집중', '평온']];
 const SPECIES_SETS = [
   ['Reef manta ray', 'Cleaner wrasse'],
   ['Green turtle', 'Clown anemonefish'],
@@ -103,29 +195,30 @@ const SPECIES_SETS = [
   ['Hawksbill turtle', 'Bamboo shark'],
   ['Wobbegong shark', 'Green turtle'],
 ];
-
 const FREEDIVE_DISCIPLINES: FreediveDiscipline[] = ['CWT', 'FIM', 'STA', 'DYN'];
+const COMPUTERS = ['Shearwater Perdix 2', 'Suunto D5', 'Garmin Descent Mk3', undefined];
 
 /**
- * Generates deterministic 150 realistic dives for Dev Diver:
- * - 100 Scuba dives (#1 ~ #100)
- * - 50 Freedive sessions (#101 ~ #150)
- * Plus 16 stamps + instructor sample dives & pending requests.
+ * Generates deterministic 150 realistic dives grouped cleanly into 6 real Tours:
+ * - 100 Scuba dives + 50 Freedive sessions
+ * - Realistic gear, Nitrox (EAN32/Air), start/end bar, entry type, safety stop, and visual photo themes.
  */
 export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0)): DiveRecord[] {
   const dives: DiveRecord[] = [];
   const total = 150;
 
   for (let i = 0; i < total; i++) {
-    const num = total - i; // 150 down to 1 (newest first)
-    const isFreedive = i % 3 === 0 && i < 150; // Exactly 50 freedive (i=0,3,6..147) + 100 scuba!
+    const num = total - i;
+    const isFreedive = i % 3 === 0;
     const mode = isFreedive ? 'freedive' : 'scuba';
-    const siteInfo = GLOBAL_SITES[i % GLOBAL_SITES.length];
-    const timestampMs = baseNowMs - (i + 1) * 36 * 3_600_000; // spaced ~1.5 days apart
+    const tour = TOURS[Math.min(TOURS.length - 1, Math.floor(i / 25))];
+    const siteInfo = tour.sites[i % tour.sites.length];
+    const timestampMs = baseNowMs - (i + 1) * 36 * 3_600_000;
     const date = new Date(timestampMs).toISOString().slice(0, 10);
 
     let depthM = Number((14 + ((i * 7) % 16) + ((i % 5) * 0.2)).toFixed(1));
-    let durationMin = 38 + ((i * 3) % 20);
+    let avgDepthM = Number((depthM * 0.66).toFixed(1));
+    let durationMin = 40 + ((i * 3) % 18);
     let freediveDiscipline: FreediveDiscipline | undefined;
     let freediveValue: number | undefined;
     let buddyPresent = true;
@@ -140,16 +233,17 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
         freediveValue = -depthM;
       } else if (freediveDiscipline === 'STA') {
         depthM = 1.2;
-        freediveValue = 165 + ((i * 7) % 90); // seconds
+        freediveValue = 165 + ((i * 7) % 90);
       } else {
         depthM = 2.0;
-        freediveValue = 50 + ((i * 5) % 40); // meters
+        freediveValue = 50 + ((i * 5) % 40);
       }
+      avgDepthM = depthM;
       durationMin = 45;
-      // Include 2 solo sessions so the safety-neutral buddy guard is visibly testable
       if (i === 9 || i === 27) buddyPresent = false;
     }
 
+    const compModel = COMPUTERS[i % COMPUTERS.length];
     const pad = String(num).padStart(4, '0');
     dives.push({
       id: `d${num}`,
@@ -157,23 +251,40 @@ export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0
       offlineClientId: `11111111-1111-4111-8111-00000000${pad}`,
       num,
       mode,
+      tourId: tour.tourId,
+      tourName: tour.tourName,
       site: mode === 'freedive' ? `${siteInfo.site} Buoy` : siteInfo.site,
-      region: siteInfo.region,
-      country: siteInfo.country,
+      region: tour.region,
+      country: tour.country,
       lat: siteInfo.lat,
       lng: siteInfo.lng,
       accuracyM: 5 + (i % 6),
       date,
+      entryTime: i % 2 === 0 ? '09:15' : '13:30',
       timestampMs,
       depthM,
+      avgDepthM,
       durationMin,
       tempC: siteInfo.temp,
       visM: siteInfo.vis,
+      startBar: mode === 'scuba' ? 200 : undefined,
+      endBar: mode === 'scuba' ? 50 + ((i * 5) % 35) : undefined,
+      suit: tour.suit,
+      weightKg: tour.weightKg,
+      tank: mode === 'scuba' ? '12L 알루미늄' : undefined,
+      gasMix: mode === 'scuba' ? tour.gasMix : undefined,
+      o2Pct: mode === 'scuba' ? tour.o2Pct : undefined,
+      entryType: tour.entryType,
+      safetyStop: mode === 'scuba',
+      currentLevel: i % 3 === 0 ? 'moderate' : i % 3 === 1 ? 'calm' : 'strong',
+      computerModel: compModel,
       story: STORY_POOL[i % STORY_POOL.length],
       moods: MOOD_SETS[i % MOOD_SETS.length],
       species: mode === 'scuba' ? SPECIES_SETS[i % SPECIES_SETS.length] : ['Green turtle'],
       photoKeys: [],
-      source: i % 4 === 0 ? 'manual' : 'computer',
+      photoTheme: siteInfo.theme,
+      liked: i % 4 === 0,
+      source: compModel ? 'computer' : 'manual',
       stampIds: i < 16 ? [`st${i + 1}`] : [],
       freediveDiscipline,
       freediveValue,

@@ -27,9 +27,9 @@ class DiveBookLocalDB extends Dexie {
   syncQueue!: Table<SyncQueueItem, number>;
 
   constructor() {
-    super('divebook_offline_v2');
+    super('divebook_offline_v3');
     this.version(1).stores({
-      dives: 'id, ownerId, offlineClientId, mode, date, timestampMs, synced',
+      dives: 'id, ownerId, offlineClientId, tourId, mode, date, timestampMs, synced',
       stamps: 'id, ownerId, diveId, issuer, country, state',
       stampRequests: 'id, state',
       syncQueue: '++id, offlineClientId, entityType, createdAtMs',
