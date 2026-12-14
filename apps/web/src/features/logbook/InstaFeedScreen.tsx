@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
-import type { DiveRecord } from '@divebook/domain';
+import { translateUi, type DiveRecord } from '@divebook/domain';
+import { AppIcon } from '../../components/AppIcon';
 import { BubuSvg } from '../../components/BubuSvg';
 
 interface InstaFeedScreenProps {
   dives: DiveRecord[];
   handle: string;
+  avatarUrl?: string;
+  locale: string;
   onSelectDive: (diveId: string) => void;
   onToggleLike: (diveId: string) => void;
   onOpenTour: (tourId: string) => void;
@@ -54,6 +57,8 @@ function UnderwaterDecor({ theme, isFreedive }: { theme?: DiveRecord['photoTheme
 export function InstaFeedScreen({
   dives,
   handle,
+  avatarUrl,
+  locale,
   onSelectDive,
   onToggleLike,
   onOpenTour,
@@ -63,82 +68,91 @@ export function InstaFeedScreen({
   const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'freedive'>('all');
   const [limit, setLimit] = useState(18);
 
+  const ui = (k: string) => translateUi(locale, k);
   const scubaCount = useMemo(() => dives.filter((d) => d.mode === 'scuba').length, [dives]);
   const fdCount = useMemo(() => dives.filter((d) => d.mode === 'freedive').length, [dives]);
-  const filtered = useMemo(() => {
-    const base = modeFilter === 'all' ? dives : dives.filter((d) => d.mode === modeFilter);
-    return base;
-  }, [dives, modeFilter]);
-
+  const filtered = useMemo(() => (modeFilter === 'all' ? dives : dives.filter((d) => d.mode === modeFilter)), [dives, modeFilter]);
   const visible = filtered.slice(0, limit);
 
   return (
     <div>
-      {/* View Switcher Bar */}
+      {/* Refined Editorial View Switcher */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 10 }}>
         <button
           type="button"
           onClick={() => setLayout('feed')}
           style={{
             minHeight: 44,
-            borderRadius: 12,
+            borderRadius: 14,
             border: '1.5px solid',
             borderColor: layout === 'feed' ? 'var(--c-primary)' : 'var(--c-border)',
             background: layout === 'feed' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
             fontWeight: 800,
             fontSize: 12,
             cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
           }}
         >
-          📸 인스타 피드
+          <AppIcon name="feed" size={15} color={layout === 'feed' ? '#0D9E88' : '#6F8B98'} />
+          <span>{ui('feed.stories')}</span>
         </button>
         <button
           type="button"
           onClick={() => setLayout('grid')}
           style={{
             minHeight: 44,
-            borderRadius: 12,
+            borderRadius: 14,
             border: '1.5px solid',
             borderColor: layout === 'grid' ? 'var(--c-primary)' : 'var(--c-border)',
             background: layout === 'grid' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
             fontWeight: 800,
             fontSize: 12,
             cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
           }}
         >
-          ▦ 3열 그리드
+          <AppIcon name="gallery" size={15} color={layout === 'grid' ? '#0D9E88' : '#6F8B98'} />
+          <span>{ui('feed.gallery')}</span>
         </button>
         <button
           type="button"
           onClick={onOpenToursTab}
           style={{
             minHeight: 44,
-            borderRadius: 12,
+            borderRadius: 14,
             border: '1.5px solid var(--c-border)',
             background: 'var(--c-surface)',
             fontWeight: 800,
             fontSize: 12,
             cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
           }}
         >
-          🧳 투어 모아보기
+          <AppIcon name="trips" size={15} color="#6F8B98" />
+          <span>{ui('feed.tours')}</span>
         </button>
       </div>
 
       {/* Mode Filters */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
         {([
-          ['all', `전체 (${dives.length})`],
-          ['scuba', `🤿 스쿠버 (${scubaCount})`],
-          ['freedive', `🫁 프리 (${fdCount})`],
-        ] as const).map(([k, label]) => (
+          ['all', `전체 (${dives.length})`, null],
+          ['scuba', `스쿠버 (${scubaCount})`, 'scuba'],
+          ['freedive', `프리 (${fdCount})`, 'freedive'],
+        ] as const).map(([k, label, icon]) => (
           <button
             key={k}
             type="button"
-            onClick={() => {
-              setModeFilter(k);
-              setLimit(18);
-            }}
+            onClick={() => { setModeFilter(k); setLimit(18); }}
             className="pill"
             style={{
               minHeight: 38,
@@ -149,21 +163,26 @@ export function InstaFeedScreen({
               color: modeFilter === k ? 'var(--c-primary-deep)' : 'var(--c-text)',
             }}
           >
-            {label}
+            {icon && <AppIcon name={icon} size={14} />}
+            <span>{label}</span>
           </button>
         ))}
       </div>
 
-      {/* 1. Instagram Full Feed */}
+      {/* 1. Stories Full-Bleed Visual Stream */}
       {layout === 'feed' && (
         <div>
           {visible.map((d) => (
             <article key={d.id} className="ig-card">
               <div className="ig-head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--c-primary-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                    <BubuSvg stage={3} expression="idle" size={32} />
-                  </div>
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={handle} style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} />
+                  ) : (
+                    <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--c-primary-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                      <BubuSvg stage={3} expression="idle" size={32} />
+                    </div>
+                  )}
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 800, lineHeight: '16px' }}>
                       {handle} <span style={{ color: 'var(--c-text-sub)', fontWeight: 700 }}>· #{d.num}</span>
@@ -171,16 +190,16 @@ export function InstaFeedScreen({
                     <button
                       type="button"
                       onClick={() => onOpenTour(d.tourId)}
-                      style={{ border: 'none', background: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)', cursor: 'pointer' }}
+                      style={{ border: 'none', background: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}
                     >
-                      🧳 {d.tourName} ▸
+                      <AppIcon name="trips" size={12} color="#0D9E88" />
+                      <span>{d.tourName}</span>
                     </button>
                   </div>
                 </div>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>{d.date}</span>
               </div>
 
-              {/* Photo / Visual Surface with Overlaid Location + Depth + Dive Time HUD */}
               <div
                 className={`ig-visual ${d.photoPreviewUrl ? '' : getThemeClass(d)}`}
                 style={d.photoPreviewUrl ? { backgroundImage: `url(${d.photoPreviewUrl})` } : undefined}
@@ -189,14 +208,19 @@ export function InstaFeedScreen({
                 {!d.photoPreviewUrl && <UnderwaterDecor theme={d.photoTheme} isFreedive={d.mode === 'freedive'} />}
 
                 <div className="ig-hud-top">
-                  <div className="ig-glass">
-                    📍 {d.site} · {d.region}
+                  <div className="ig-glass" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <AppIcon name="pin" size={13} color="#5FD3C0" />
+                    <span>{d.site} · {d.region}</span>
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <span className="ig-glass">
-                      {d.mode === 'freedive' ? `🫁 ${d.freediveDiscipline ?? 'CWT'}` : d.gasMix === 'AIR' ? 'Air' : `${d.gasMix ?? 'EAN32'}`}
+                      {d.mode === 'freedive' ? (d.freediveDiscipline ?? 'CWT') : d.gasMix === 'AIR' ? 'Air' : (d.gasMix ?? 'EAN32')}
                     </span>
-                    {d.stampIds.length > 0 && <span className="ig-glass">🔖</span>}
+                    {d.stampIds.length > 0 && (
+                      <span className="ig-glass" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        <AppIcon name="stamp" size={13} color="#FFB02E" />
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -222,14 +246,14 @@ export function InstaFeedScreen({
 
               <div className="ig-body">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <button
                       type="button"
                       onClick={() => onToggleLike(d.id)}
-                      style={{ border: 'none', background: 'none', fontSize: 18, cursor: 'pointer', padding: '2px 4px', minHeight: 36 }}
+                      style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '4px', minHeight: 36, display: 'inline-flex', alignItems: 'center' }}
                       aria-label="좋아요"
                     >
-                      {d.liked ? '❤️' : '🤍'}
+                      <AppIcon name={d.liked ? 'heartFilled' : 'heart'} size={20} />
                     </button>
                     <button
                       type="button"
@@ -237,7 +261,8 @@ export function InstaFeedScreen({
                       className="pill"
                       style={{ border: 'none', cursor: 'pointer', minHeight: 34 }}
                     >
-                      📖 로그 상세
+                      <AppIcon name="book" size={13} />
+                      <span>로그 상세</span>
                     </button>
                   </div>
                   {d.mode === 'scuba' && (
@@ -251,11 +276,15 @@ export function InstaFeedScreen({
                   {d.story.filter(Boolean).slice(0, 2).join(' — ')}
                 </div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--c-primary-deep)', fontWeight: 700 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12, color: 'var(--c-primary-deep)', fontWeight: 700, alignItems: 'center' }}>
                   {d.species.map((sp) => (
                     <span key={sp}>#{sp.replace(/\s+/g, '')}</span>
                   ))}
-                  {d.computerModel && <span style={{ color: 'var(--c-text-sub)' }}>· ⌚ {d.computerModel}</span>}
+                  {d.computerModel && (
+                    <span style={{ color: 'var(--c-text-sub)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                      <AppIcon name="computer" size={12} /> {d.computerModel}
+                    </span>
+                  )}
                 </div>
               </div>
             </article>
@@ -263,7 +292,7 @@ export function InstaFeedScreen({
         </div>
       )}
 
-      {/* 2. Instagram 3-Column Photo Grid */}
+      {/* 2. Gallery Mosaic View */}
       {layout === 'grid' && (
         <div className="ig-grid-3">
           {visible.map((d) => (

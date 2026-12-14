@@ -1,7 +1,7 @@
-export type UserRole = 'diver' | 'instructor';
+export type UserRole = 'diver' | 'instructor' | 'resort';
 export type DiveMode = 'scuba' | 'freedive';
 export type AppTheme = 'pastel' | 'paper' | 'dark';
-export type Locale = 'ko' | 'en';
+export type Locale = string;
 export type BubuExpression = 'idle' | 'happy' | 'celebrate' | 'sleep' | 'curious' | 'sad';
 export type StampShape = 'circle' | 'square' | 'hexagon' | 'shield' | 'shell' | 'ribbon';
 export type StampBorder = 'solid' | 'double' | 'dashed' | 'rope' | 'bubble';
@@ -44,6 +44,10 @@ export interface DevAccountProfile {
   email: string;
   displayName: string;
   handle: string;
+  avatarUrl?: string;
+  bio?: string;
+  certNumber?: string;
+  language?: string;
   role: UserRole;
   preferredMode: DiveMode;
   agency: string;

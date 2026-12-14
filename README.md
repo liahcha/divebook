@@ -55,10 +55,11 @@ pnpm deploy:web
 | **개발용 강사** (`@daniel_inst`) | `dev.instructor@divebook.app` | `DiveBookDev2026!` | SSI 인증 강사, 커스텀 도장 디자인, 학생 도장 요청 3건, QR 30초 발급, R1~R10 거부 코드 6종 테스트 |
 
 ### Supabase SQL 적용 순서 (새 프로젝트 세팅 시 1회)
-Supabase 대시보드 → **SQL Editor**에서 아래 3개 파일을 순서대로 실행합니다:
+Supabase 대시보드 → **SQL Editor**에서 아래 4개 파일을 순서대로 실행합니다:
 1. `supabase/migrations/20261214000000_init_divebook.sql` — PostGIS 스키마, 전 테이블 RLS, P3 XP 화이트리스트, R10 불변 감사로그, `dive-photos` Storage 버킷
-2. `supabase/seed.sql` — 글로벌 다이브 포인트, 해양생물 도감, 뱃지 룰, Dive Path 초기 시드
-3. `supabase/seed_dev_accounts.sql` — 개발용 다이버(150로그) + 개발용 강사 계정 및 샘플 도장/요청 시드
+2. `supabase/seed.sql` — 기본 다이브 포인트, 해양생물 도감, 뱃지 룰, Dive Path 초기 시드
+3. `supabase/seed_world_atlas.sql` — 전세계 12개 대표 다이빙 지역 포인트·구글맵 리조트(`google_place_id` 전용)·에코시스템 생물 DB
+4. `supabase/seed_dev_accounts.sql` — 개발용 다이버(150로그) + 강사 계정 및 샘플 도장/요청 시드
 
 ---
 
@@ -73,15 +74,17 @@ divebook/
 │     │  ├─ manifest.webmanifest            # iOS/Android 홈 화면 설치용 웹 앱 매니페스트
 │     │  └─ offline-packs/nusa-penida.json  # Cloudflare Static Assets 무료 서빙용 오프라인 지역 팩
 │     ├─ src/
-│     │  ├─ components/                     # BubuSvg.tsx, StampSvg.tsx, BadgeIcon.tsx (커스텀 벡터 뱃지 18종)
+│     │  ├─ components/                     # AppIcon.tsx (전용 벡터 아이콘 42종), BubuSvg.tsx, StampSvg.tsx, BadgeIcon.tsx (18종), DepthProfileChart.tsx
 │     │  ├─ features/
-│     │  │  ├─ auth/LoginScreen.tsx         # Supabase Auth + 개발용 원클릭 로그인
-│     │  │  ├─ logbook/InstaFeedScreen.tsx  # 인스타그램 스타일 피드 (이미지 HUD 오버레이 + 3열 그리드)
+│     │  │  ├─ auth/LoginScreen.tsx         # Supabase Auth(Google/Apple/Email/매직링크) + 다이버/강사/리조트 원클릭 로그인
+│     │  │  ├─ logbook/InstaFeedScreen.tsx  # 스토리 뷰 / 갤러리 / 투어별 전환 + 이미지 HUD 오버레이
 │     │  │  ├─ logbook/TourViews.tsx        # 투어(트립)별 로그 모아보기 + 투어 상세
-│     │  │  ├─ logbook/ScubaLogComposer.tsx # 수동 입력 기본 + 내 기본 세팅 + 투어 이전 로그 가져오기
-│     │  │  └─ settings/SettingsScreen.tsx  # 페르딕스·순토·가민 연동 설정 + 내 기본 장비/나이트록스 저장
+│     │  │  ├─ logbook/ScubaLogComposer.tsx # 수동 입력 기본 + 지역 생물 추천/수기입력 + RMV/MOD + BWRAF 체크
+│     │  │  ├─ world/WorldScratchMapScreen.tsx # 전세계 12개 지역 스크래치 도장깨기 맵 + Google Maps 리조트/스팟 연동
+│     │  │  ├─ resort/ResortPartnerScreen.tsx  # 리조트 오너 콘솔 (보트 매니페스트·EAN32 탱크 집계·샵 스탬프 일괄 발급)
+│     │  │  └─ settings/SettingsScreen.tsx  # 내 프로필 사진·라이선스(에이전시/레벨)·16개 언어·페르딕스/순토/가민·기본 세팅
 │     │  ├─ lib/
-│     │  │  ├─ auth.ts                      # 통합 세션 관리 (Supabase Auth + Dev Quick Login)
+│     │  │  ├─ auth.ts                      # 통합 세션 관리 (Supabase Auth + Dev Quick Login + 커스텀 프로필)
 │     │  │  ├─ db-local.ts                  # Dexie.js(IndexedDB) 오프라인 스토어 + 150로그 시드 + Sync Queue
 │     │  │  ├─ dive-computer.ts             # Shearwater Perdix / Suunto / Garmin BLE·파일 파서
 │     │  │  ├─ user-settings.ts             # 사용자 기본 다이빙 세팅 및 컴퓨터 연동 저장

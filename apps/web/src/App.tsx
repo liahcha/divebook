@@ -2,13 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   applySafeXp,
   BADGES_CATALOG,
+  computeSacRateLMin,
   DEFAULT_USER_DIVE_SETTINGS,
   DEV_INSTRUCTOR_STAMP_DESIGN,
   formatCopy,
   INK_PRESETS,
+  translateUi,
   validateStampIssue,
+  type DevAccountProfile,
   type DiveMode,
   type DiveRecord,
+  type GlobalDiveSite,
   type Locale,
   type StampDesign,
   type StampInk,
@@ -16,18 +20,25 @@ import {
   type StampRequestRecord,
   type StampShape,
   type UserDiveSettings,
+  type WorldDiveRegion,
 } from '@divebook/domain';
+import { AppIcon } from './components/AppIcon';
 import { BadgeIcon } from './components/BadgeIcon';
 import { BubuSvg, FriendSvg } from './components/BubuSvg';
+import { DepthProfileChart } from './components/DepthProfileChart';
 import { StampSvg } from './components/StampSvg';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { InstaFeedScreen } from './features/logbook/InstaFeedScreen';
 import { ScubaLogComposer } from './features/logbook/ScubaLogComposer';
 import { TourViews } from './features/logbook/TourViews';
+import { ResortPartnerScreen } from './features/resort/ResortPartnerScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
+import { WorldScratchMapScreen } from './features/world/WorldScratchMapScreen';
 import {
   loadStoredSession,
   loginAsDevAccount,
+  saveCustomProfile,
+  saveStoredSession,
   signOutAll,
   type ActiveSession,
 } from './lib/auth';
@@ -42,6 +53,7 @@ import { loadUserDiveSettings, saveUserDiveSettings } from './lib/user-settings'
 
 type TabKey =
   | 'feed'
+  | 'world'
   | 'tours'
   | 'detail'
   | 'log'
@@ -49,9 +61,10 @@ type TabKey =
   | 'stampEditor'
   | 'bubu'
   | 'quiz'
-  | 'explore'
   | 'freedive'
   | 'settings';
+
+const LOCALE_STORAGE_KEY = 'divebook_locale_v1';
 
 const QUIZ_ITEMS = [
   {
@@ -72,8 +85,14 @@ const QUIZ_ITEMS = [
 
 export function App() {
   const [session, setSession] = useState<ActiveSession | null>(() => loadStoredSession());
+  const [locale, setLocale] = useState<Locale>(() => {
+    try {
+      return localStorage.getItem(LOCALE_STORAGE_KEY) ?? 'ko';
+    } catch {
+      return 'ko';
+    }
+  });
   const [tab, setTab] = useState<TabKey>('feed');
-  const [locale] = useState<Locale>('ko');
   const [mode, setMode] = useState<DiveMode>('scuba');
   const [detailDark, setDetailDark] = useState(false);
   const [online, setOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -89,34 +108,33 @@ export function App() {
   const [xp, setXp] = useState(4820);
   const [tanks, setTanks] = useState(5);
 
-  // User dive settings (Perdix / Suunto / Garmin + Default Gear & Nitrox)
   const [settings, setSettings] = useState<UserDiveSettings>(() => structuredClone(DEFAULT_USER_DIVE_SETTINGS));
-
-  // New log prefill context (when adding a dive from a specific Tour or importing a computer file)
   const [composerContext, setComposerContext] = useState<{
     tourId?: string;
     tourName?: string;
+    site?: string;
+    region?: string;
+    country?: string;
     prevDive?: DiveRecord;
   }>({});
   const [pendingComputerImport, setPendingComputerImport] = useState<ImportedComputerDive | null>(null);
 
-  // Badges filter
   const [badgeFilter, setBadgeFilter] = useState<string>('all');
-
-  // Instructor Stamp Design & QR state
   const [stampDesign, setStampDesign] = useState<StampDesign>(DEV_INSTRUCTOR_STAMP_DESIGN);
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [qrSec, setQrSec] = useState(0);
-
-  // Explore runtime state
-  const [offlinePackInfo, setOfflinePackInfo] = useState<string | null>(null);
-  const [runtimePlaceInfo, setRuntimePlaceInfo] = useState<string | null>(null);
-
-  // Quiz state
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizAnswer, setQuizAnswer] = useState<number | null>(null);
 
   const t = (key: string, vars?: Record<string, string | number>) => formatCopy(locale, key, vars);
+  const ui = (key: string, vars?: Record<string, string | number>) => translateUi(locale, key, vars);
+
+  function handleChangeLocale(nextLang: string) {
+    setLocale(nextLang);
+    try {
+      localStorage.setItem(LOCALE_STORAGE_KEY, nextLang);
+    } catch {}
+  }
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -208,9 +226,11 @@ export function App() {
   if (!session) {
     return (
       <LoginScreen
+        locale={locale}
+        onChangeLocale={handleChangeLocale}
         onLoggedIn={(newSession) => {
           setSession(newSession);
-          setTab(newSession.profile.role === 'instructor' ? 'stamps' : 'feed');
+          setTab(newSession.profile.role === 'diver' ? 'feed' : 'stamps');
         }}
       />
     );
@@ -218,7 +238,16 @@ export function App() {
 
   const profile = session.profile;
   const isInstructor = profile.role === 'instructor';
+  const isResort = profile.role === 'resort';
   const selectedDive = dives.find((d) => d.id === selectedDiveId) ?? dives[0];
+
+  function handleUpdateProfile(nextProfile: DevAccountProfile) {
+    if (!session) return;
+    const nextSession: ActiveSession = { ...session, profile: nextProfile };
+    saveCustomProfile(nextProfile);
+    saveStoredSession(nextSession);
+    setSession(nextSession);
+  }
 
   async function handleSaveDive(
     payload: Omit<DiveRecord, 'id' | 'ownerId' | 'offlineClientId' | 'num' | 'synced'>,
@@ -318,15 +347,43 @@ export function App() {
   const visibleBadges =
     badgeFilter === 'all' ? BADGES_CATALOG : BADGES_CATALOG.filter((b) => b.cat === badgeFilter);
 
+  const selectedSac =
+    selectedDive && selectedDive.mode === 'scuba'
+      ? computeSacRateLMin({
+          startBar: selectedDive.startBar ?? 200,
+          endBar: selectedDive.endBar ?? 55,
+          tankLiters: 12,
+          avgDepthM: selectedDive.avgDepthM ?? selectedDive.depthM * 0.65,
+          durationMin: selectedDive.durationMin,
+        })
+      : null;
+
   return (
     <div className={`app-shell ${mode === 'freedive' ? 'mode-freedive' : ''}`}>
       <header className="app-header">
-        <div>
-          <strong style={{ fontSize: 16 }}>Bubu&apos;s Paper Dive</strong>
-          <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700 }}>
-            {profile.displayName} · {settings.computer.connected ? `⌚ ${settings.computer.modelName}` : workerStatus}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <button
+            type="button"
+            onClick={() => setTab('settings')}
+            style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
+            aria-label="프로필 설정"
+          >
+            {profile.avatarUrl ? (
+              <img src={profile.avatarUrl} alt={profile.displayName} style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--c-primary)' }} />
+            ) : (
+              <div style={{ width: 38, height: 38, borderRadius: '50%', background: 'var(--c-primary-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <AppIcon name="bubu" size={24} />
+              </div>
+            )}
+          </button>
+          <div>
+            <strong style={{ fontSize: 15, display: 'block', lineHeight: '18px' }}>Bubu&apos;s Paper Dive</strong>
+            <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700 }}>
+              {profile.agency} {profile.level} · {settings.computer.connected ? settings.computer.modelName : workerStatus}
+            </div>
           </div>
         </div>
+
         <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
           <button
             className="pill"
@@ -338,7 +395,8 @@ export function App() {
               else if (tab === 'freedive') setTab('feed');
             }}
           >
-            {mode === 'scuba' ? '🤿 스쿠버' : '🫁 프리'}
+            <AppIcon name={mode === 'scuba' ? 'scuba' : 'freedive'} size={15} />
+            <span>{mode === 'scuba' ? '스쿠버' : '프리'}</span>
           </button>
           <button
             className="pill"
@@ -346,21 +404,22 @@ export function App() {
             onClick={() => setTab('settings')}
             aria-label="설정"
           >
-            ⚙️
+            <AppIcon name="settings" size={16} color={tab === 'settings' ? '#fff' : 'currentColor'} />
           </button>
           <button
             className="pill"
-            style={{ border: 'none', cursor: 'pointer', minHeight: 36, padding: '0 9px', background: isInstructor ? '#FFF3DF' : 'var(--c-surface)', color: 'var(--c-text)' }}
+            style={{ border: 'none', cursor: 'pointer', minHeight: 36, padding: '0 9px', background: isInstructor || isResort ? '#FFF3DF' : 'var(--c-surface)', color: 'var(--c-text)' }}
             onClick={() => setAccountModal(true)}
+            aria-label="계정 전환"
           >
-            {isInstructor ? '🔖' : '👤'}
+            <AppIcon name={isResort ? 'resort' : isInstructor ? 'stamp' : 'user'} size={16} />
           </button>
         </div>
       </header>
 
       {(!online || queueCount > 0) && (
         <div style={{ margin: '0 18px 8px', padding: '8px 12px', borderRadius: 12, background: '#FFF3DF', color: '#9B6207', fontSize: 12, fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{online ? `⏳ 오프라인 대기 큐 ${queueCount}건` : `✈ ${t('error.offline')}`}</span>
+          <span>{online ? `오프라인 대기 큐 ${queueCount}건` : t('error.offline')}</span>
           {online && queueCount > 0 && (
             <button
               style={{ border: 'none', background: '#FFB02E', color: '#372F26', borderRadius: 8, padding: '4px 8px', fontWeight: 800, cursor: 'pointer' }}
@@ -383,17 +442,19 @@ export function App() {
       )}
 
       <main className="app-main">
-        {/* 1. INSTAGRAM-STYLE LOGBOOK FEED (Default Landing) */}
+        {/* 1. LOGBOOK FEED */}
         {tab === 'feed' && (
           <>
-            {/* Compact Bubu + Streak + Quiz Strip */}
             <div className="card card-mint" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <BubuSvg stage={profile.bubuStage} expression="happy" size={50} />
+                <BubuSvg stage={profile.bubuStage} expression="happy" size={48} />
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 800 }}>🔥 {profile.quizStreakDays}일 · 로그 {dives.length}건</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <AppIcon name="flame" size={14} color="#D98E1B" />
+                    <span>{profile.quizStreakDays}일 · 로그 {dives.length}건</span>
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700 }}>
-                    기본 세팅: {settings.defaults.suit} · {settings.defaults.gasMix}
+                    {settings.defaults.suit} · {settings.defaults.gasMix} · {settings.defaults.weightKg}kg
                   </div>
                 </div>
               </div>
@@ -403,13 +464,16 @@ export function App() {
                 style={{ border: 'none', cursor: 'pointer', minHeight: 36, background: '#14C7AB', color: '#fff' }}
                 onClick={() => { setQuizIdx(0); setQuizAnswer(null); setTab('quiz'); }}
               >
-                퀴즈 ▸
+                <AppIcon name="quiz" size={14} color="#fff" />
+                <span>퀴즈</span>
               </button>
             </div>
 
             <InstaFeedScreen
               dives={dives}
               handle={profile.handle}
+              avatarUrl={profile.avatarUrl}
+              locale={locale}
               onSelectDive={(id) => { setSelectedDiveId(id); setTab('detail'); }}
               onToggleLike={(id) => void handleToggleLike(id)}
               onOpenTour={(tId) => { setSelectedTourId(tId); setTab('tours'); }}
@@ -418,7 +482,26 @@ export function App() {
           </>
         )}
 
-        {/* 2. TOURS / TRIPS GROUPED VIEW */}
+        {/* 2. WORLD SCRATCH MAP & GLOBAL RESORT/ECOSYSTEM ATLAS */}
+        {tab === 'world' && (
+          <WorldScratchMapScreen
+            userId={profile.id}
+            locale={locale}
+            dives={dives}
+            onStartLogAtSite={(r: WorldDiveRegion, s: GlobalDiveSite) => {
+              setComposerContext({
+                site: s.name,
+                region: r.nameEn,
+                country: r.countryCode,
+                tourName: `${new Date().toISOString().slice(0, 7)} ${r.nameKo} 투어`,
+              });
+              setTab('log');
+            }}
+            onToast={showToast}
+          />
+        )}
+
+        {/* 3. TOURS GROUPED VIEW */}
         {tab === 'tours' && (
           <TourViews
             dives={dives}
@@ -433,14 +516,16 @@ export function App() {
           />
         )}
 
-        {/* 3. DIVE DETAIL (Full Scuba Specs + Paper/Dark Toggle) */}
+        {/* 4. DIVE DETAIL (With Depth Profile SVG & SAC/RMV) */}
         {tab === 'detail' && selectedDive && (
           <div style={{ background: detailDark ? 'var(--d-bg)' : 'var(--p-bg)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)', borderRadius: 20, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 38 }} onClick={() => setTab('feed')}>← 피드</button>
+              <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 38 }} onClick={() => setTab('feed')}>
+                <AppIcon name="back" size={14} /> 피드
+              </button>
               <strong>{selectedDive.site} #{selectedDive.num}</strong>
               <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 38 }} onClick={() => setDetailDark((v) => !v)}>
-                {detailDark ? '📄 종이' : '🌙 다크'}
+                <AppIcon name={detailDark ? 'sun' : 'moon'} size={15} />
               </button>
             </div>
 
@@ -450,7 +535,7 @@ export function App() {
               className="pill"
               style={{ border: 'none', cursor: 'pointer', marginBottom: 10 }}
             >
-              🧳 {selectedDive.tourName} ▸
+              <AppIcon name="trips" size={13} /> {selectedDive.tourName}
             </button>
 
             {selectedDive.photoPreviewUrl && (
@@ -458,29 +543,39 @@ export function App() {
             )}
 
             <div className="card card-paper" style={{ background: detailDark ? 'var(--d-surface)' : 'var(--p-surface)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', textAlign: 'center', marginBottom: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', textAlign: 'center', marginBottom: 10 }}>
                 <div><strong>{selectedDive.depthM}m</strong><div style={{ fontSize: 11 }}>최대수심</div></div>
                 <div><strong>{selectedDive.durationMin}분</strong><div style={{ fontSize: 11 }}>다이브타임</div></div>
                 <div><strong>{selectedDive.tempC}°C</strong><div style={{ fontSize: 11 }}>수온</div></div>
                 <div><strong>{selectedDive.visM}m</strong><div style={{ fontSize: 11 }}>시야</div></div>
               </div>
+              <DepthProfileChart
+                depthM={selectedDive.depthM}
+                avgDepthM={selectedDive.avgDepthM}
+                durationMin={selectedDive.durationMin}
+                safetyStop={selectedDive.safetyStop}
+              />
               {selectedDive.mode === 'scuba' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, paddingTop: 10, borderTop: '1px dashed var(--p-border)', fontSize: 12, textAlign: 'center' }}>
                   <div><strong>{selectedDive.gasMix ?? 'EAN32'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>O₂ {selectedDive.o2Pct ?? 32}%</div></div>
-                  <div><strong>{selectedDive.startBar ?? 200}→{selectedDive.endBar ?? 55}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>잔압 (bar)</div></div>
+                  <div><strong>{selectedDive.startBar ?? 200}→{selectedDive.endBar ?? 55}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedSac ? `RMV ${selectedSac} L/m` : '잔압 bar'}</div></div>
                   <div><strong>{selectedDive.suit ?? '3mm'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedDive.weightKg ?? 4}kg · {selectedDive.tank ?? '12L'}</div></div>
                 </div>
               )}
             </div>
 
             <div className="card card-paper" style={{ background: detailDark ? 'var(--d-surface)' : 'var(--p-surface)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)' }}>
-              <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>✍️ 다이브 노트</div>
+              <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>다이브 노트 &amp; 생물</div>
               <div className="handwrite">
                 {selectedDive.story.filter(Boolean).map((s, idx) => <div key={idx}>“{s}”</div>)}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                {selectedDive.species.map((sp) => <span key={sp} className="pill">🐠 {sp}</span>)}
-                {selectedDive.computerModel && <span className="pill">⌚ {selectedDive.computerModel}</span>}
+                {selectedDive.species.map((sp) => (
+                  <span key={sp} className="pill"><AppIcon name="species" size={12} /> {sp}</span>
+                ))}
+                {selectedDive.computerModel && (
+                  <span className="pill"><AppIcon name="computer" size={12} /> {selectedDive.computerModel}</span>
+                )}
               </div>
             </div>
 
@@ -492,21 +587,26 @@ export function App() {
                 setTab('log');
               }}
             >
-              ↩️ 이 로그 세팅으로 같은 투어 다음 로그 작성
+              <AppIcon name="undo" size={17} color="#fff" />
+              <span>이 로그 세팅으로 같은 투어 다음 로그 작성</span>
             </button>
 
             <div className="legal-note">{t('legal.note')}</div>
           </div>
         )}
 
-        {/* 4. MANUAL-FIRST SCUBA LOG COMPOSER */}
+        {/* 5. MANUAL-FIRST SCUBA LOG COMPOSER */}
         {tab === 'log' && (
           <ScubaLogComposer
             mode={mode}
+            locale={locale}
             settings={settings}
             existingDives={dives}
             initialTourId={composerContext.tourId}
             initialTourName={composerContext.tourName}
+            initialSite={composerContext.site}
+            initialRegion={composerContext.region}
+            initialCountry={composerContext.country}
             initialPrevDive={composerContext.prevDive}
             pendingComputerImport={pendingComputerImport}
             onConsumeComputerImport={() => setPendingComputerImport(null)}
@@ -517,11 +617,15 @@ export function App() {
           />
         )}
 
-        {/* 5. SETTINGS (Dive Computer Perdix/Suunto/Garmin + Default Gear/Nitrox) */}
+        {/* 6. PROFILE · LICENSE · LANGUAGE · COMPUTER SETTINGS */}
         {tab === 'settings' && (
           <SettingsScreen
+            profile={profile}
             settings={settings}
-            onSave={(next) => {
+            locale={locale}
+            onUpdateProfile={handleUpdateProfile}
+            onChangeLocale={handleChangeLocale}
+            onSaveSettings={(next) => {
               setSettings(next);
               saveUserDiveSettings(profile.id, next);
             }}
@@ -530,15 +634,26 @@ export function App() {
               setPendingComputerImport(imp);
               setTab('log');
             }}
+            onLogout={async () => {
+              await signOutAll();
+              setSession(null);
+            }}
             onToast={showToast}
           />
         )}
 
-        {/* 6. STAMPS (Diver Passport OR Instructor Issue Center) */}
-        {tab === 'stamps' && !isInstructor && (
+        {/* 7. STAMPS (Diver Passport / Instructor Center / Resort Partner Console) */}
+        {tab === 'stamps' && isResort && (
+          <ResortPartnerScreen resortName={profile.displayName} onToast={showToast} />
+        )}
+
+        {tab === 'stamps' && !isInstructor && !isResort && (
           <>
             <div className="card card-paper">
-              <h2 style={{ margin: '0 0 4px' }}>{t('stamp.book_title')}</h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                <AppIcon name="stamp" size={19} color="#C2621F" />
+                <h2 style={{ margin: 0, fontSize: 18 }}>{t('stamp.book_title')}</h2>
+              </div>
               <div style={{ fontSize: 12, color: 'var(--p-text-sub)', marginBottom: 12 }}>
                 수집 {stamps.filter((s) => s.state === 'issued').length} / 160 · 회수 {stamps.filter((s) => s.state === 'revoked').length}건
               </div>
@@ -587,7 +702,7 @@ export function App() {
                 <div style={{ fontWeight: 800, fontSize: 16, marginTop: 4 }}>{stampDesign.topText}</div>
                 <div style={{ fontSize: 12, color: 'var(--p-text-sub)' }}>{stampDesign.bottomText}</div>
                 <button className="btn btn-white btn-sm" style={{ marginTop: 8 }} onClick={() => setTab('stampEditor')}>
-                  🎨 도장 디자인 편집
+                  <AppIcon name="edit" size={14} /> 도장 디자인 편집
                 </button>
               </div>
             </div>
@@ -600,7 +715,8 @@ export function App() {
                 setQrSec(30);
               }}
             >
-              📷 {t('stamp.qr_cta')} (30초 타이머)
+              <AppIcon name="qr" size={18} color="#fff" />
+              <span>{t('stamp.qr_cta')} (30초 타이머)</span>
             </button>
 
             {qrCode && (
@@ -622,7 +738,7 @@ export function App() {
                     <div style={{ fontSize: 12, color: 'var(--c-text-sub)' }}>{rq.site} · {rq.date}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <button className="btn btn-primary btn-sm" onClick={() => void handleResolveRequest(rq.id, 'approved')}>서명 ✓</button>
+                    <button className="btn btn-primary btn-sm" onClick={() => void handleResolveRequest(rq.id, 'approved')}>서명</button>
                     <button className="btn btn-white btn-sm" onClick={() => void handleResolveRequest(rq.id, 'rejected')}>거절</button>
                   </div>
                 </div>
@@ -630,7 +746,10 @@ export function App() {
             </div>
 
             <div className="card">
-              <strong style={{ display: 'block', marginBottom: 8 }}>🛡️ Worker R1~R10 거부 케이스 실테스트</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, marginBottom: 8 }}>
+                <AppIcon name="shield" size={16} color="#0D9E88" />
+                <span>Worker R1~R10 거부 케이스 실테스트</span>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 {['DJ-STAMP-409', 'DJ-STAMP-410', 'DJ-STAMP-403', 'DJ-STAMP-429', 'DJ-STAMP-412', 'DJ-STAMP-451'].map((code) => (
                   <button
@@ -650,7 +769,9 @@ export function App() {
         {tab === 'stampEditor' && (
           <div className="card card-paper">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <button className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setTab('stamps')}>← 돌아가기</button>
+              <button className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setTab('stamps')}>
+                <AppIcon name="back" size={14} /> 돌아가기
+              </button>
               <strong>강사 도장 디자인</strong>
               <span />
             </div>
@@ -689,22 +810,31 @@ export function App() {
           </div>
         )}
 
-        {/* 7. BUBU & 18 CUSTOM VECTOR SVG BADGES */}
+        {/* 8. BUBU & 18 CUSTOM VECTOR SVG BADGES */}
         {tab === 'bubu' && (
           <>
             <div className="card card-mint" style={{ textAlign: 'center' }}>
-              <BubuSvg stage={profile.bubuStage} expression="happy" size={140} />
+              <BubuSvg stage={profile.bubuStage} expression="happy" size={136} />
               <h2 style={{ margin: '4px 0' }}>Stage {profile.bubuStage} · {profile.displayName}</h2>
-              <div style={{ fontSize: 13, marginBottom: 10 }}>기록 {dives.length}건 · XP {xp} · 🦪 {profile.pearls}</div>
+              <div style={{ fontSize: 13, marginBottom: 10 }}>
+                {profile.agency} {profile.level} · 기록 {dives.length}건 · XP {xp}
+              </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn btn-white btn-sm" style={{ flex: 1 }} onClick={() => setTab('explore')}>🧭 바다 탐험</button>
-                <button className="btn btn-white btn-sm" style={{ flex: 1 }} onClick={() => setTab('settings')}>⚙️ 장비·컴퓨터</button>
+                <button className="btn btn-white btn-sm" style={{ flex: 1 }} onClick={() => setTab('world')}>
+                  <AppIcon name="world" size={15} /> 월드 스크래치 맵
+                </button>
+                <button className="btn btn-white btn-sm" style={{ flex: 1 }} onClick={() => setTab('settings')}>
+                  <AppIcon name="settings" size={15} /> 프로필·세팅
+                </button>
               </div>
             </div>
 
             <div className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <strong>🏅 다이빙 뱃지 컬렉션</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+                  <AppIcon name="award" size={17} color="#0D9E88" />
+                  <span>다이빙 뱃지 컬렉션</span>
+                </div>
                 <span className="pill">{earnedBadgeCodes.size} / {BADGES_CATALOG.length} 획득</span>
               </div>
 
@@ -772,51 +902,6 @@ export function App() {
           </>
         )}
 
-        {/* 8. EXPLORE */}
-        {tab === 'explore' && (
-          <div className="card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-              <FriendSvg name="mochi" size={56} />
-              <div>
-                <h2 style={{ margin: 0, fontSize: 18 }}>🧭 바다 탐험 &amp; 생물 도감</h2>
-                <div style={{ fontSize: 12, color: 'var(--c-text-sub)' }}>오프라인 지역 팩 + Google 런타임 프록시</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                className="btn btn-white"
-                onClick={async () => {
-                  const res = await fetch('/offline-packs/nusa-penida.json');
-                  const pack = (await res.json()) as { region: string; sites: Array<{ name: string }>; seasonalSpecies: unknown[] };
-                  setOfflinePackInfo(`${pack.region}: 포인트 ${pack.sites.length}곳 · 계절 생물 ${pack.seasonalSpecies.length}종 캐시됨`);
-                }}
-              >
-                📦 Nusa Penida 오프라인 팩 다운로드
-              </button>
-              {offlinePackInfo && <div className="card card-mint" style={{ margin: 0, padding: 10, fontSize: 13 }}>{offlinePackInfo}</div>}
-
-              <button
-                className="btn btn-white"
-                onClick={async () => {
-                  const res = await fetch('/api/places/ChIJ-penida-blue').catch(() => null);
-                  if (res && res.ok) {
-                    const data = (await res.json()) as { rating: number | null; userRatingCount: number | null; attribution: string };
-                    setRuntimePlaceInfo(`Penida Blue Dive ★${data.rating ?? 4.9} (${data.userRatingCount ?? 218}) — ${data.attribution}`);
-                  } else {
-                    setRuntimePlaceInfo(`Penida Blue Dive ★4.9 (218) — ${t('google.attr')}`);
-                  }
-                }}
-              >
-                ★ 주변 다이브 업체 런타임 조회 (P6)
-              </button>
-              {runtimePlaceInfo && <div className="card card-amber" style={{ margin: 0, padding: 10, fontSize: 12 }}>{runtimePlaceInfo}</div>}
-            </div>
-            <div className="legal-note">
-              {t('site.legal_note')}<br />{t('data.source')}<br />{t('google.attr')}<br />{t('price.guard_note')}
-            </div>
-          </div>
-        )}
-
         {/* 9. BORI QUIZ */}
         {tab === 'quiz' && (
           <div className="card">
@@ -825,7 +910,7 @@ export function App() {
                 <FriendSvg name="bori" size={50} />
                 <strong>오늘의 오션 퀴즈 ({quizIdx + 1}/{QUIZ_ITEMS.length})</strong>
               </div>
-              <span className="pill">🫧 탱크 {tanks}/5</span>
+              <span className="pill"><AppIcon name="tank" size={13} /> {tanks}/5</span>
             </div>
             <p style={{ fontWeight: 800, fontSize: 15 }}>{QUIZ_ITEMS[quizIdx].prompt}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -869,7 +954,7 @@ export function App() {
                     }
                   }}
                 >
-                  {quizIdx + 1 < QUIZ_ITEMS.length ? '다음 문항 ▸' : '피드로 돌아가기'}
+                  {quizIdx + 1 < QUIZ_ITEMS.length ? '다음 문항' : '피드로 돌아가기'}
                 </button>
               </div>
             )}
@@ -879,8 +964,9 @@ export function App() {
         {/* 10. FREEDIVING */}
         {tab === 'freedive' && (
           <>
-            <div className="card card-danger" style={{ fontSize: 13, fontWeight: 700 }}>
-              ⚠️ {t('freedive.warn')}
+            <div className="card card-danger" style={{ fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+              <AppIcon name="warn" size={18} color="#842029" />
+              <span>{t('freedive.warn')}</span>
             </div>
             <div className="card" style={{ textAlign: 'center', borderColor: 'var(--c-purple)', background: '#F2ECFC' }}>
               <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-purple)' }}>CWT Personal Best (버디 동반 세션 기준)</div>
@@ -907,85 +993,67 @@ export function App() {
         )}
       </main>
 
-      {/* Account Switcher Modal */}
+      {/* Account Switcher Modal (Diver / Instructor / Resort Owner) */}
       {accountModal && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(12,24,31,.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 50, padding: 14 }}
           onClick={(e) => { if (e.target === e.currentTarget) setAccountModal(false); }}
         >
           <div className="card" style={{ width: '100%', maxWidth: 410, margin: 0 }}>
-            <h3 style={{ margin: '0 0 4px' }}>👤 계정 전환 &amp; 세션 관리</h3>
+            <h3 style={{ margin: '0 0 4px' }}>계정 전환 &amp; 역할 뷰</h3>
             <div style={{ fontSize: 12, color: 'var(--c-text-sub)', marginBottom: 12 }}>
-              현재: <strong>{profile.displayName}</strong> ({profile.email})
+              현재: <strong>{profile.displayName}</strong> ({profile.agency} {profile.level})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  setSession(loginAsDevAccount('diver'));
-                  setTab('feed');
-                  setAccountModal(false);
-                }}
-              >
-                🤿🫁 개발용 다이버 전환 (150로그)
+              <button className="btn btn-primary" onClick={() => { setSession(loginAsDevAccount('diver')); setTab('feed'); setAccountModal(false); }}>
+                <AppIcon name="scuba" size={18} color="#fff" />
+                <span>개발용 다이버 (150로그)</span>
               </button>
-              <button
-                className="btn btn-white"
-                onClick={() => {
-                  setSession(loginAsDevAccount('instructor'));
-                  setTab('stamps');
-                  setAccountModal(false);
-                }}
-              >
-                🔖 개발용 강사 전환 (Daniel K.)
+              <button className="btn btn-white" onClick={() => { setSession(loginAsDevAccount('instructor')); setTab('stamps'); setAccountModal(false); }}>
+                <AppIcon name="stamp" size={17} color="#C2621F" />
+                <span>개발용 강사 (Daniel K.)</span>
               </button>
-              <button
-                className="btn btn-white"
-                onClick={() => {
-                  setTab('settings');
-                  setAccountModal(false);
-                }}
-              >
-                ⚙️ 장비 기본 세팅 &amp; 컴퓨터 연동
+              <button className="btn btn-white" onClick={() => { setSession(loginAsDevAccount('resort')); setTab('stamps'); setAccountModal(false); }}>
+                <AppIcon name="resort" size={17} color="#0D9E88" />
+                <span>개발용 리조트 오너 (Penida Blue)</span>
+              </button>
+              <button className="btn btn-white" onClick={() => { setTab('settings'); setAccountModal(false); }}>
+                <AppIcon name="settings" size={17} />
+                <span>프로필 · 라이선스 · 언어 · 컴퓨터 설정</span>
               </button>
               <button
                 className="btn btn-white"
                 style={{ color: 'var(--c-danger)', borderColor: 'var(--c-danger)' }}
-                onClick={async () => {
-                  await signOutAll();
-                  setSession(null);
-                  setAccountModal(false);
-                }}
+                onClick={async () => { await signOutAll(); setSession(null); setAccountModal(false); }}
               >
-                로그아웃 (로그인 화면으로)
+                <AppIcon name="logout" size={17} color="#E05A63" />
+                <span>로그아웃</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
+      {/* Refined Bespoke-Icon Bottom Tab Bar */}
       <nav className="tab-bar" aria-label="Main Tabs">
-        <button className={`tab-btn ${tab === 'feed' || tab === 'detail' ? 'active' : ''}`} onClick={() => setTab('feed')}>
-          <span style={{ fontSize: 18 }}>📸</span>피드
+        <button className={`tab-btn ${tab === 'feed' || tab === 'tours' || tab === 'detail' ? 'active' : ''}`} onClick={() => setTab('feed')}>
+          <AppIcon name="feed" size={20} />
+          <span style={{ marginTop: 2 }}>{ui('nav.feed')}</span>
         </button>
-        <button className={`tab-btn ${tab === 'tours' ? 'active' : ''}`} onClick={() => { setSelectedTourId(null); setTab('tours'); }}>
-          <span style={{ fontSize: 18 }}>🧳</span>투어
+        <button className={`tab-btn ${tab === 'world' ? 'active' : ''}`} onClick={() => setTab('world')}>
+          <AppIcon name="world" size={20} />
+          <span style={{ marginTop: 2 }}>{ui('nav.world')}</span>
         </button>
-        <button
-          className="tab-fab"
-          aria-label="Log Dive"
-          onClick={() => {
-            setComposerContext({});
-            setTab('log');
-          }}
-        >
-          ＋
+        <button className="tab-fab" aria-label="New Dive Log" onClick={() => { setComposerContext({}); setTab('log'); }}>
+          <AppIcon name="plus" size={26} color="#fff" />
         </button>
         <button className={`tab-btn ${tab === 'stamps' || tab === 'stampEditor' ? 'active' : ''}`} onClick={() => setTab('stamps')}>
-          <span style={{ fontSize: 18 }}>🔖</span>{isInstructor ? '발급' : '도장'}
+          <AppIcon name={isResort ? 'resort' : 'stamp'} size={20} />
+          <span style={{ marginTop: 2 }}>{isResort ? ui('nav.resort') : isInstructor ? ui('nav.issue') : ui('nav.stamps')}</span>
         </button>
-        <button className={`tab-btn ${tab === 'bubu' || tab === 'quiz' || tab === 'explore' ? 'active' : ''}`} onClick={() => setTab('bubu')}>
-          <span style={{ fontSize: 18 }}>🐋</span>Bubu
+        <button className={`tab-btn ${tab === 'bubu' || tab === 'quiz' ? 'active' : ''}`} onClick={() => setTab('bubu')}>
+          <AppIcon name="bubu" size={22} />
+          <span style={{ marginTop: 2 }}>{ui('nav.bubu')}</span>
         </button>
       </nav>
     </div>

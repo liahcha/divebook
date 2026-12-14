@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   applySafeXp,
   BADGES_CATALOG,
+  computeNitroxModM,
+  computeSacRateLMin,
   DEV_ACCOUNTS,
   evaluateNewBadges,
   generateDevDiverDives,
   generateDevStamps,
   validateStampIssue,
+  WORLD_DIVE_REGIONS,
+  WORLD_LANGUAGES,
 } from '../src';
 
 describe('P3 Safety-Neutral XP Guard', () => {
@@ -141,5 +145,28 @@ describe('Custom Badges & Tour/Gear Seed Integrity', () => {
     expect(sampleScuba.suit).toBeTruthy();
     expect(sampleScuba.gasMix).toBeTruthy();
     expect(sampleScuba.startBar).toBeGreaterThan(0);
+  });
+});
+
+describe('World Dive Atlas, 16-Language i18n & Pro Scuba Utilities', () => {
+  it('provides 12 global dive regions with ecosystems, sites, species, and resorts', () => {
+    expect(WORLD_DIVE_REGIONS).toHaveLength(12);
+    for (const r of WORLD_DIVE_REGIONS) {
+      expect(r.sites.length).toBeGreaterThanOrEqual(2);
+      expect(r.species.length).toBeGreaterThanOrEqual(3);
+      expect(r.resorts.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('supports 16 world languages with ko and en as primary', () => {
+    expect(WORLD_LANGUAGES.length).toBeGreaterThanOrEqual(16);
+    expect(WORLD_LANGUAGES.filter((l) => l.tier === 'primary').map((l) => l.code)).toEqual(['ko', 'en']);
+  });
+
+  it('computes informational SAC/RMV and Nitrox MOD accurately', () => {
+    // 140 bar used * 12L = 1680L / (45min * 2.5 ATA at 15m avg) = 14.9 L/min
+    expect(computeSacRateLMin({ startBar: 200, endBar: 60, tankLiters: 12, avgDepthM: 15, durationMin: 45 })).toBe(14.9);
+    // EAN32 MOD at PO2 1.4 = ((1.4 / 0.32) - 1) * 10 = 33.8m
+    expect(computeNitroxModM(32)).toBe(33.8);
   });
 });

@@ -92,7 +92,8 @@ export const COPY: Record<Locale, Record<string, string>> = {
 };
 
 export function formatCopy(locale: Locale, key: string, vars: Record<string, string | number> = {}): string {
-  const dict = COPY[locale] ?? COPY.ko;
+  const baseLang = locale === 'ko' ? 'ko' : 'en';
+  const dict = COPY[baseLang] ?? COPY.en;
   let text = dict[key] ?? COPY.ko[key] ?? key;
   for (const [k, v] of Object.entries(vars)) {
     text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));

@@ -14,13 +14,17 @@ import type {
 
 export const DEV_DIVER_ID = '11111111-1111-4111-8111-111111111111';
 export const DEV_INSTRUCTOR_ID = '22222222-2222-4222-8222-222222222222';
+export const DEV_RESORT_ID = '33333333-3333-4333-8333-333333333333';
 
-export const DEV_ACCOUNTS: Record<'diver' | 'instructor', DevAccountProfile> = {
+export const DEV_ACCOUNTS: Record<'diver' | 'instructor' | 'resort', DevAccountProfile> = {
   diver: {
     id: DEV_DIVER_ID,
     email: 'dev.diver@divebook.app',
     displayName: '지원 (Dev 다이버)',
     handle: '@jiwon_dev',
+    bio: '만타와 연산호를 사랑하는 스쿠버 & 프리다이버',
+    certNumber: 'PADI-26018492',
+    language: 'ko',
     role: 'diver',
     preferredMode: 'scuba',
     agency: 'PADI',
@@ -40,6 +44,9 @@ export const DEV_ACCOUNTS: Record<'diver' | 'instructor', DevAccountProfile> = {
     email: 'dev.instructor@divebook.app',
     displayName: 'Daniel K. (Dev 강사)',
     handle: '@daniel_inst',
+    bio: '누사 페니다 · 제주 활동 SSI 인스트럭터 (5,200+ 로그)',
+    certNumber: 'SSI-INST-90421',
+    language: 'ko',
     role: 'instructor',
     preferredMode: 'scuba',
     agency: 'SSI',
@@ -52,6 +59,28 @@ export const DEV_ACCOUNTS: Record<'diver' | 'instructor', DevAccountProfile> = {
     bubuStage: 5,
     quizStreakDays: 21,
     logStreakWeeks: 12,
+    tanks: 5,
+  },
+  resort: {
+    id: DEV_RESORT_ID,
+    email: 'dev.resort@divebook.app',
+    displayName: 'Penida Blue Dive (리조트)',
+    handle: '@penida_blue',
+    bio: 'Nusa Penida PADI 5★ Eco Dive Center · 매일 만타 보트 출항',
+    certNumber: 'PADI-S28491',
+    language: 'ko',
+    role: 'resort',
+    preferredMode: 'scuba',
+    agency: 'PADI 5★',
+    level: 'Dive Center Partner',
+    isInstructor: true,
+    instructorVerified: true,
+    xp: 8100,
+    levelNum: 55,
+    pearls: 950,
+    bubuStage: 5,
+    quizStreakDays: 30,
+    logStreakWeeks: 20,
     tanks: 5,
   },
 };

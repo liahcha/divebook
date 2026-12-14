@@ -27,13 +27,29 @@ export function saveStoredSession(session: ActiveSession | null): void {
   }
 }
 
-export function loginAsDevAccount(kind: 'diver' | 'instructor'): ActiveSession {
+export function loginAsDevAccount(kind: 'diver' | 'instructor' | 'resort'): ActiveSession {
+  const saved = loadCustomProfile(DEV_ACCOUNTS[kind].id);
   const session: ActiveSession = {
     kind: 'dev',
-    profile: { ...DEV_ACCOUNTS[kind] },
+    profile: saved ?? { ...DEV_ACCOUNTS[kind] },
   };
   saveStoredSession(session);
   return session;
+}
+
+export function saveCustomProfile(profile: DevAccountProfile): void {
+  try {
+    localStorage.setItem(`divebook_profile_v1_${profile.id}`, JSON.stringify(profile));
+  } catch {}
+}
+
+export function loadCustomProfile(userId: string): DevAccountProfile | null {
+  try {
+    const raw = localStorage.getItem(`divebook_profile_v1_${userId}`);
+    return raw ? (JSON.parse(raw) as DevAccountProfile) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function signInWithEmailPassword(

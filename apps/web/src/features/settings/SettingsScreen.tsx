@@ -1,19 +1,59 @@
 import { useState } from 'react';
-import type { DiveComputerBrand, EntryType, GasMixType, UserDiveSettings } from '@divebook/domain';
+import {
+  WORLD_LANGUAGES,
+  type DevAccountProfile,
+  type DiveComputerBrand,
+  type EntryType,
+  type GasMixType,
+  type UserDiveSettings,
+  type UserRole,
+} from '@divebook/domain';
+import { AppIcon } from '../../components/AppIcon';
+import { BubuSvg } from '../../components/BubuSvg';
 import { DIVE_COMPUTER_PRESETS, pairDiveComputer, parseDiveComputerFile, type ImportedComputerDive } from '../../lib/dive-computer';
+import { compressDivePhotoToWebP } from '../../lib/image-compress';
+import { isSupabaseConfigured } from '../../lib/supabase';
 
 interface SettingsScreenProps {
+  profile: DevAccountProfile;
   settings: UserDiveSettings;
-  onSave: (next: UserDiveSettings) => void;
+  locale: string;
+  onUpdateProfile: (next: DevAccountProfile) => void;
+  onChangeLocale: (lang: string) => void;
+  onSaveSettings: (next: UserDiveSettings) => void;
   onBack: () => void;
   onImportToNewLog: (dive: ImportedComputerDive) => void;
+  onLogout: () => void;
   onToast: (msg: string) => void;
 }
 
+const AGENCIES = ['PADI', 'SSI', 'NAUI', 'CMAS', 'SDI/TDI', 'RAID', 'BSAC', 'AIDA', 'Molchanovs'];
+const CERT_LEVELS = [
+  'Open Water',
+  'Advanced OW',
+  'Rescue Diver',
+  'Divemaster',
+  'Instructor',
+  'Course Director',
+  'AIDA 2 / 3',
+  'AIDA 4 / Instructor',
+];
 const SUIT_OPTIONS = ['3mm 풀슈트', '5mm 풀슈트', '7mm 풀슈트', '3mm 쇼티', '드라이슈트', '래쉬가드'];
 const TANK_OPTIONS = ['12L 알루미늄', '11L 알루미늄', '10L 스틸', '15L 스틸', '더블탱크'];
 
-export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onToast }: SettingsScreenProps) {
+export function SettingsScreen({
+  profile,
+  settings,
+  locale,
+  onUpdateProfile,
+  onChangeLocale,
+  onSaveSettings,
+  onBack,
+  onImportToNewLog,
+  onLogout,
+  onToast,
+}: SettingsScreenProps) {
+  const [profDraft, setProfDraft] = useState<DevAccountProfile>(() => ({ ...profile }));
   const [draft, setDraft] = useState<UserDiveSettings>(() => structuredClone(settings));
   const [selectedBrand, setSelectedBrand] = useState<Exclude<DiveComputerBrand, 'none'>>(
     settings.computer.brand === 'none' ? 'perdix' : settings.computer.brand,
@@ -24,13 +64,31 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
   );
   const [pairing, setPairing] = useState(false);
 
+  async function handleAvatarUpload(file: File | null) {
+    if (!file) return;
+    try {
+      const blob = await compressDivePhotoToWebP(file, 320, 0.82);
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(blob);
+      });
+      const updated = { ...profDraft, avatarUrl: dataUrl };
+      setProfDraft(updated);
+      onUpdateProfile(updated);
+      onToast('프로필 사진을 업데이트했어요!');
+    } catch {
+      onToast('프로필 사진 처리에 실패했습니다.');
+    }
+  }
+
   async function handlePair() {
     setPairing(true);
     try {
       const res = await pairDiveComputer(selectedBrand, selectedModel);
       const updated: UserDiveSettings = { ...draft, computer: res.config };
       setDraft(updated);
-      onSave(updated);
+      onSaveSettings(updated);
       onToast(res.message);
     } finally {
       setPairing(false);
@@ -49,8 +107,8 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
       },
     };
     setDraft(updated);
-    onSave(updated);
-    onToast('다이브 컴퓨터 연동을 해제했어요. 수동 입력이 기본 적용됩니다.');
+    onSaveSettings(updated);
+    onToast('다이브 컴퓨터 연동을 해제했어요.');
   }
 
   function handleGasChange(mix: GasMixType) {
@@ -62,16 +120,179 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onBack}>
-          ← 뒤로
+          <AppIcon name="back" size={16} /> 뒤로
         </button>
-        <strong style={{ fontSize: 17 }}>⚙️ 다이빙 세팅 &amp; 컴퓨터 연동</strong>
-        <span style={{ width: 48 }} />
+        <strong style={{ fontSize: 16 }}>프로필 · 라이선스 · 설정</strong>
+        <button
+          className="pill"
+          style={{ border: 'none', cursor: 'pointer', minHeight: 38, background: '#FDEEEF', color: '#842029' }}
+          onClick={onLogout}
+        >
+          <AppIcon name="logout" size={14} color="#842029" />
+        </button>
       </div>
 
-      {/* 1. 다이브 컴퓨터 연동 (Perdix / Suunto / Garmin) */}
+      {/* 1. 내 프로필 & 사진 & 다이빙 라이선스 */}
+      <div className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
+          <label style={{ position: 'relative', cursor: 'pointer', flexShrink: 0 }}>
+            {profDraft.avatarUrl ? (
+              <img
+                src={profDraft.avatarUrl}
+                alt="Profile"
+                style={{ width: 68, height: 68, borderRadius: '50%', objectFit: 'cover', border: '2.5px solid var(--c-primary)' }}
+              />
+            ) : (
+              <div style={{ width: 68, height: 68, borderRadius: '50%', background: 'var(--c-primary-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed var(--c-primary)' }}>
+                <BubuSvg stage={profDraft.bubuStage} expression="happy" size={56} />
+              </div>
+            )}
+            <span
+              style={{
+                position: 'absolute',
+                right: -2,
+                bottom: -2,
+                width: 24,
+                height: 24,
+                borderRadius: '50%',
+                background: '#17323D',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <AppIcon name="camera" size={13} color="#fff" />
+            </span>
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void handleAvatarUpload(e.target.files?.[0] ?? null)} />
+          </label>
+          <div style={{ flex: 1 }}>
+            <strong style={{ fontSize: 16, display: 'block' }}>{profDraft.displayName}</strong>
+            <div style={{ fontSize: 12, color: 'var(--c-text-sub)', fontWeight: 700 }}>{profDraft.email}</div>
+            <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              <span className="pill">{profDraft.agency} · {profDraft.level}</span>
+              <span className="pill" style={{ background: '#F3FAFC', color: 'var(--c-text-sub)' }}>
+                {isSupabaseConfigured ? 'Google/Email 연동 가능' : '로컬 오프라인 계정'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>이름 / 닉네임</div>
+            <input className="input-box" value={profDraft.displayName} onChange={(e) => setProfDraft({ ...profDraft, displayName: e.target.value })} />
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>핸들</div>
+            <input className="input-box" value={profDraft.handle} onChange={(e) => setProfDraft({ ...profDraft, handle: e.target.value })} />
+          </div>
+        </div>
+
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>소개 (Bio)</div>
+          <input className="input-box" placeholder="좋아하는 바다나 다이빙 스타일…" value={profDraft.bio ?? ''} onChange={(e) => setProfDraft({ ...profDraft, bio: e.target.value })} />
+        </div>
+
+        {/* 다이빙 라이선스 에이전시 / 등급 / 번호 */}
+        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+          <AppIcon name="award" size={15} color="#0D9E88" />
+          <span>다이빙 라이선스 (에이전시 · 등급 · 자격번호)</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+          <select className="input-box" value={profDraft.agency} onChange={(e) => setProfDraft({ ...profDraft, agency: e.target.value })}>
+            {AGENCIES.map((ag) => <option key={ag} value={ag}>{ag}</option>)}
+          </select>
+          <select className="input-box" value={profDraft.level} onChange={(e) => setProfDraft({ ...profDraft, level: e.target.value })}>
+            {CERT_LEVELS.map((lv) => <option key={lv} value={lv}>{lv}</option>)}
+          </select>
+        </div>
+        <input
+          className="input-box"
+          style={{ marginBottom: 10 }}
+          placeholder="라이선스 번호 (선택 · 예: PADI-26018492)"
+          value={profDraft.certNumber ?? ''}
+          onChange={(e) => setProfDraft({ ...profDraft, certNumber: e.target.value })}
+        />
+
+        {/* 역할 모드 (다이버 / 강사 / 리조트 오너) */}
+        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>계정 역할 (뷰 전환)</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 12 }}>
+          {([
+            ['diver', '다이버'],
+            ['instructor', '강사'],
+            ['resort', '리조트 오너'],
+          ] as Array<[UserRole, string]>).map(([r, label]) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setProfDraft({ ...profDraft, role: r, isInstructor: r !== 'diver' })}
+              style={{
+                minHeight: 42,
+                borderRadius: 12,
+                border: '1.5px solid',
+                borderColor: profDraft.role === r ? 'var(--c-primary)' : 'var(--c-border)',
+                background: profDraft.role === r ? 'var(--c-primary-soft)' : 'var(--c-surface)',
+                fontWeight: 800,
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            onUpdateProfile(profDraft);
+            onToast('프로필과 다이빙 라이선스 정보를 저장했어요!');
+          }}
+        >
+          <AppIcon name="check" size={18} color="#fff" />
+          <span>프로필 &amp; 라이선스 저장</span>
+        </button>
+      </div>
+
+      {/* 2. 전세계 언어 설정 */}
+      <div className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15, marginBottom: 6 }}>
+          <AppIcon name="globe" size={18} color="#0D9E88" />
+          <span>언어 설정 (Language · 16개 언어 지원)</span>
+        </div>
+        <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--c-text-sub)' }}>
+          한국어·영어를 핵심 언어로 지원하며 전세계 주요 다이빙 지역 언어를 선택할 수 있습니다.
+        </p>
+        <select
+          className="input-box"
+          value={locale}
+          onChange={(e) => {
+            onChangeLocale(e.target.value);
+            onToast(`언어가 ${WORLD_LANGUAGES.find((l) => l.code === e.target.value)?.nativeName ?? e.target.value}(으)로 변경되었습니다.`);
+          }}
+        >
+          <optgroup label="Primary (개발 기본)">
+            {WORLD_LANGUAGES.filter((l) => l.tier === 'primary').map((l) => (
+              <option key={l.code} value={l.code}>{l.nativeName} ({l.englishName})</option>
+            ))}
+          </optgroup>
+          <optgroup label="Global Languages">
+            {WORLD_LANGUAGES.filter((l) => l.tier === 'global').map((l) => (
+              <option key={l.code} value={l.code}>{l.nativeName} — {l.englishName}</option>
+            ))}
+          </optgroup>
+        </select>
+      </div>
+
+      {/* 3. 다이브 컴퓨터 연동 (Perdix / Suunto / Garmin) */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <strong style={{ fontSize: 15 }}>⌚ 다이브 컴퓨터 연동</strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15 }}>
+            <AppIcon name="computer" size={18} color="#0D9E88" />
+            <span>다이브 컴퓨터 연동</span>
+          </div>
           <span
             className="pill"
             style={{
@@ -79,15 +300,10 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
               color: draft.computer.connected ? 'var(--c-primary-deep)' : 'var(--c-text-sub)',
             }}
           >
-            {draft.computer.connected ? `연동됨 · ${draft.computer.modelName}` : '미연결 (수동 기본)'}
+            {draft.computer.connected ? draft.computer.modelName : '미연결'}
           </span>
         </div>
 
-        <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--c-text-sub)' }}>
-          컴퓨터가 없거나 보트 위에서 연결이 안 될 때는 <strong>수동 입력이 기본</strong>이며, 아래에서 페르딕스·순토·가민을 연동해 두면 로그 작성 시 1탭으로 불러올 수 있습니다.
-        </p>
-
-        {/* 브랜드 선택 3종 */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}>
           {DIVE_COMPUTER_PRESETS.map((preset) => {
             const active = selectedBrand === preset.brand;
@@ -100,7 +316,7 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
                   setSelectedModel(preset.models[0]);
                 }}
                 style={{
-                  minHeight: 54,
+                  minHeight: 52,
                   borderRadius: 14,
                   border: '1.5px solid',
                   borderColor: active ? 'var(--c-primary)' : 'var(--c-border)',
@@ -108,20 +324,15 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
                   fontWeight: 800,
                   fontSize: 12,
                   cursor: 'pointer',
-                  padding: '6px 4px',
                 }}
               >
-                <div>{preset.brand === 'perdix' ? '🟦 페르딕스' : preset.brand === 'suunto' ? '⬛ 순토' : '🟧 가민'}</div>
-                <div style={{ fontSize: 10, color: 'var(--c-text-sub)', marginTop: 2 }}>{preset.title.split(' ')[0]}</div>
+                <div>{preset.brand === 'perdix' ? '페르딕스' : preset.brand === 'suunto' ? '순토' : '가민'}</div>
+                <div style={{ fontSize: 10, color: 'var(--c-text-sub)' }}>{preset.title.split(' ')[0]}</div>
               </button>
             );
           })}
         </div>
 
-        {/* 모델 선택 */}
-        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-text-sub)', marginBottom: 6 }}>
-          모델 선택 ({activePreset.description})
-        </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
           {activePreset.models.map((m) => (
             <button
@@ -145,33 +356,17 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
 
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" disabled={pairing} className="btn btn-primary" style={{ flex: 1 }} onClick={() => void handlePair()}>
-            {pairing ? '검색 중…' : `🔗 ${selectedModel} 연동 저장`}
+            {pairing ? '검색 중…' : `${selectedModel} 연동 저장`}
           </button>
           {draft.computer.connected && (
-            <button type="button" className="btn btn-white btn-sm" onClick={handleDisconnect}>
-              해제
-            </button>
+            <button type="button" className="btn btn-white btn-sm" onClick={handleDisconnect}>해제</button>
           )}
         </div>
 
-        {/* 파일 직접 가져오기 (.uddf / .xml / .json / .csv) */}
         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--c-border)' }}>
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              minHeight: 46,
-              borderRadius: 14,
-              border: '1.5px dashed var(--c-border)',
-              cursor: 'pointer',
-              fontSize: 13,
-              fontWeight: 700,
-              color: 'var(--c-text)',
-            }}
-          >
-            📂 로그 파일로 바로 가져오기 ({activePreset.fileHint})
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 46, borderRadius: 14, border: '1.5px dashed var(--c-border)', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
+            <AppIcon name="book" size={16} />
+            <span>로그 파일 가져오기 ({activePreset.fileHint})</span>
             <input
               type="file"
               accept=".json,.csv,.xml,.uddf,.fit"
@@ -187,15 +382,14 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
         </div>
       </div>
 
-      {/* 2. 내 기본 다이빙 세팅 저장 (수트 / 웨이트 / 탱크 / 나이트록스) */}
+      {/* 4. 내 기본 다이빙 세팅 저장 */}
       <div className="card card-paper">
-        <strong style={{ fontSize: 15, display: 'block', marginBottom: 4 }}>🎒 내 기본 다이빙 세팅 (자동 프리필)</strong>
-        <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--p-text-sub)' }}>
-          한 번 저장해 두면 새 로그 작성 시 수트·웨이트·탱크·나이트록스(EAN) 기본값이 자동으로 채워집니다.
-        </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15, marginBottom: 6 }}>
+          <AppIcon name="gear" size={18} color="#C2621F" />
+          <span>내 기본 다이빙 세팅 (수트 · 나이트록스)</span>
+        </div>
 
-        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>수트</div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {SUIT_OPTIONS.map((suit) => (
             <button
               key={suit}
@@ -203,7 +397,7 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
               className="pill"
               onClick={() => setDraft((p) => ({ ...p, defaults: { ...p.defaults, suit } }))}
               style={{
-                minHeight: 38,
+                minHeight: 36,
                 cursor: 'pointer',
                 border: '1.5px solid',
                 borderColor: draft.defaults.suit === suit ? 'var(--c-primary)' : 'var(--p-border)',
@@ -216,35 +410,27 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
           ))}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4 }}>웨이트 (kg)</div>
-            <input
-              type="number"
-              min={0}
-              max={20}
-              step={0.5}
-              value={draft.defaults.weightKg}
-              onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, weightKg: Number(e.target.value) || 0 } }))}
-              className="input-box"
-            />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4 }}>탱크</div>
-            <select
-              value={draft.defaults.tank}
-              onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, tank: e.target.value } }))}
-              className="input-box"
-            >
-              {TANK_OPTIONS.map((tk) => (
-                <option key={tk} value={tk}>{tk}</option>
-              ))}
-            </select>
-          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+          <input
+            type="number"
+            min={0}
+            max={20}
+            step={0.5}
+            value={draft.defaults.weightKg}
+            onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, weightKg: Number(e.target.value) || 0 } }))}
+            className="input-box"
+            aria-label="웨이트 kg"
+          />
+          <select
+            value={draft.defaults.tank}
+            onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, tank: e.target.value } }))}
+            className="input-box"
+          >
+            {TANK_OPTIONS.map((tk) => <option key={tk} value={tk}>{tk}</option>)}
+          </select>
         </div>
 
-        <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>가스 / 나이트록스 (Nitrox)</div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {(['AIR', 'EAN32', 'EAN36', 'CUSTOM'] as GasMixType[]).map((mix) => (
             <button
               key={mix}
@@ -252,7 +438,7 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
               className="pill"
               onClick={() => handleGasChange(mix)}
               style={{
-                minHeight: 40,
+                minHeight: 38,
                 cursor: 'pointer',
                 border: '1.5px solid',
                 borderColor: draft.defaults.gasMix === mix ? 'var(--c-primary)' : 'var(--p-border)',
@@ -260,69 +446,37 @@ export function SettingsScreen({ settings, onSave, onBack, onImportToNewLog, onT
                 color: 'var(--p-text)',
               }}
             >
-              {mix === 'AIR' ? 'Air (21%)' : mix === 'CUSTOM' ? `직접 (${draft.defaults.o2Pct}%)` : mix}
+              {mix === 'AIR' ? 'Air 21%' : mix === 'CUSTOM' ? `O₂ ${draft.defaults.o2Pct}%` : mix}
             </button>
           ))}
         </div>
 
-        {draft.defaults.gasMix === 'CUSTOM' && (
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 12, fontWeight: 700 }}>산소 비율 O₂: {draft.defaults.o2Pct}%</div>
-            <input
-              type="range"
-              min={21}
-              max={40}
-              value={draft.defaults.o2Pct}
-              onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, o2Pct: Number(e.target.value) } }))}
-              style={{ width: '100%' }}
-            />
-          </div>
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 14 }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, marginBottom: 4 }}>입수 방식</div>
-            <select
-              value={draft.defaults.entryType}
-              onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, entryType: e.target.value as EntryType } }))}
-              className="input-box"
-              style={{ padding: '0 8px' }}
-            >
-              <option value="boat">보트</option>
-              <option value="shore">비치</option>
-              <option value="drift">드리프트</option>
-              <option value="liveaboard">리브어보드</option>
-            </select>
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, marginBottom: 4 }}>시작 잔압(bar)</div>
-            <input
-              type="number"
-              value={draft.defaults.startBar}
-              onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, startBar: Number(e.target.value) || 200 } }))}
-              className="input-box"
-            />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, marginBottom: 4 }}>종료 잔압(bar)</div>
-            <input
-              type="number"
-              value={draft.defaults.endBar}
-              onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, endBar: Number(e.target.value) || 50 } }))}
-              className="input-box"
-            />
-          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 12 }}>
+          <select
+            value={draft.defaults.entryType}
+            onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, entryType: e.target.value as EntryType } }))}
+            className="input-box"
+            style={{ padding: '0 8px' }}
+          >
+            <option value="boat">보트</option>
+            <option value="shore">비치</option>
+            <option value="drift">드리프트</option>
+            <option value="liveaboard">리브어보드</option>
+          </select>
+          <input type="number" value={draft.defaults.startBar} onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, startBar: Number(e.target.value) || 200 } }))} className="input-box" />
+          <input type="number" value={draft.defaults.endBar} onChange={(e) => setDraft((p) => ({ ...p, defaults: { ...p.defaults, endBar: Number(e.target.value) || 50 } }))} className="input-box" />
         </div>
 
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => {
-            onSave(draft);
-            onToast('기본 다이빙 세팅(수트·웨이트·나이트록스)을 저장했어요!');
+            onSaveSettings(draft);
+            onToast('내 기본 다이빙 세팅을 저장했어요!');
           }}
         >
-          ✓ 내 기본 세팅 저장하기
+          <AppIcon name="check" size={18} color="#fff" />
+          <span>내 기본 세팅 저장</span>
         </button>
       </div>
     </div>

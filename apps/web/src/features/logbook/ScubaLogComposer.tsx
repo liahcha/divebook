@@ -1,14 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { DiveMode, DiveRecord, EntryType, GasMixType, UserDiveSettings } from '@divebook/domain';
+import {
+  computeNitroxModM,
+  computeSacRateLMin,
+  findRegionForSiteOrName,
+  translateUi,
+  WORLD_DIVE_REGIONS,
+  type DiveMode,
+  type DiveRecord,
+  type EntryType,
+  type GasMixType,
+  type UserDiveSettings,
+} from '@divebook/domain';
+import { AppIcon } from '../../components/AppIcon';
 import { fetchLatestDiveFromComputer, type ImportedComputerDive } from '../../lib/dive-computer';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
 
 interface ScubaLogComposerProps {
   mode: DiveMode;
+  locale: string;
   settings: UserDiveSettings;
   existingDives: DiveRecord[];
   initialTourId?: string;
   initialTourName?: string;
+  initialSite?: string;
+  initialRegion?: string;
+  initialCountry?: string;
   initialPrevDive?: DiveRecord;
   pendingComputerImport?: ImportedComputerDive | null;
   onConsumeComputerImport: () => void;
@@ -21,13 +37,18 @@ interface ScubaLogComposerProps {
 const SUIT_OPTIONS = ['3mm 풀슈트', '5mm 풀슈트', '7mm 풀슈트', '3mm 쇼티', '드라이슈트', '래쉬가드'];
 const TANK_OPTIONS = ['12L 알루미늄', '11L 알루미늄', '10L 스틸', '15L 스틸', '더블탱크'];
 const MOODS = ['평온', '감동', '추움', '조류', '놀람', '집중'];
+const BWRAF_ITEMS = ['BCD (부력기)', 'Weights (웨이트)', 'Releases (버클)', 'Air / Nitrox O₂ 확인', 'Final OK'];
 
 export function ScubaLogComposer({
   mode,
+  locale,
   settings,
   existingDives,
   initialTourId,
   initialTourName,
+  initialSite,
+  initialRegion,
+  initialCountry,
   initialPrevDive,
   pendingComputerImport,
   onConsumeComputerImport,
@@ -37,8 +58,8 @@ export function ScubaLogComposer({
   onToast,
 }: ScubaLogComposerProps) {
   const [startedAt] = useState(() => Date.now());
+  const ui = (k: string) => translateUi(locale, k);
 
-  // Existing tour options derived from user's dives
   const tourOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const d of existingDives) {
@@ -54,10 +75,9 @@ export function ScubaLogComposer({
   const [customTourName, setCustomTourName] = useState<string>(defaultTourName);
   const [creatingNewTour, setCreatingNewTour] = useState<boolean>(tourOptions.length === 0);
 
-  // Core dive telemetry (manual-first defaults!)
-  const [site, setSite] = useState<string>(initialPrevDive?.site ?? 'Manta Point');
-  const [region, setRegion] = useState<string>(initialPrevDive?.region ?? 'Nusa Penida');
-  const [country, setCountry] = useState<string>(initialPrevDive?.country ?? 'ID');
+  const [site, setSite] = useState<string>(initialSite ?? initialPrevDive?.site ?? 'Manta Point');
+  const [region, setRegion] = useState<string>(initialRegion ?? initialPrevDive?.region ?? 'Nusa Penida');
+  const [country, setCountry] = useState<string>(initialCountry ?? initialPrevDive?.country ?? 'ID');
   const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [entryTime, setEntryTime] = useState<string>('09:30');
   const [depthM, setDepthM] = useState<string>(String(initialPrevDive?.depthM ?? 18.5));
@@ -69,7 +89,6 @@ export function ScubaLogComposer({
   const [endBar, setEndBar] = useState<string>(String(initialPrevDive?.endBar ?? settings.defaults.endBar));
   const [safetyStop, setSafetyStop] = useState<boolean>(initialPrevDive?.safetyStop ?? settings.defaults.safetyStop);
 
-  // Gear & Nitrox defaults (pre-populated from previous tour dive OR saved user defaults!)
   const [suit, setSuit] = useState<string>(initialPrevDive?.suit ?? settings.defaults.suit);
   const [weightKg, setWeightKg] = useState<string>(String(initialPrevDive?.weightKg ?? settings.defaults.weightKg));
   const [tank, setTank] = useState<string>(initialPrevDive?.tank ?? settings.defaults.tank);
@@ -80,22 +99,50 @@ export function ScubaLogComposer({
   const [source, setSource] = useState<'manual' | 'computer'>('manual');
   const [computerModel, setComputerModel] = useState<string | undefined>(undefined);
 
-  // Photo + Species + Notes
+  // Regional Species Recommendations + Manual Species Input
+  const matchedRegion = useMemo(() => findRegionForSiteOrName(region) ?? findRegionForSiteOrName(site) ?? WORLD_DIVE_REGIONS[0], [region, site]);
+  const [species, setSpecies] = useState<string[]>([]);
+  const [manualSpeciesInput, setManualSpeciesInput] = useState('');
+
+  // Pre-dive BWRAF check (Pro Course Director feature)
+  const [showBwraf, setShowBwraf] = useState(false);
+  const [bwrafChecked, setBwrafChecked] = useState<string[]>([]);
+
+  // Photo + Notes
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | undefined>(undefined);
   const [photoInfo, setPhotoInfo] = useState<string | null>(null);
-  const [aiCandidates, setAiCandidates] = useState<Array<{ commonEn: string; commonKo: string; confidence: number }>>([]);
-  const [species, setSpecies] = useState<string[]>([]);
   const [note1, setNote1] = useState('');
   const [note2, setNote2] = useState('');
   const [note3, setNote3] = useState('');
   const [moods, setMoods] = useState<string[]>(['감동']);
   const [saving, setSaving] = useState(false);
 
-  // Find latest dive in currently selected tour
   const prevDiveInSelectedTour = useMemo(() => {
     if (creatingNewTour) return existingDives[0];
     return existingDives.find((d) => d.tourId === tourId);
   }, [existingDives, tourId, creatingNewTour]);
+
+  // Pro Diver Calculations (informational only, P3 compliant)
+  const tankLiters = tank.includes('15L') ? 15 : tank.includes('10L') ? 10 : tank.includes('11L') ? 11 : 12;
+  const sacRate = useMemo(
+    () =>
+      computeSacRateLMin({
+        startBar: Number(startBar) || 0,
+        endBar: Number(endBar) || 0,
+        tankLiters,
+        avgDepthM: Number(avgDepthM) || Number(depthM) * 0.65 || 12,
+        durationMin: Number(durationMin) || 0,
+      }),
+    [startBar, endBar, tankLiters, avgDepthM, depthM, durationMin],
+  );
+  const nitroxMod = useMemo(() => (gasMix === 'AIR' ? null : computeNitroxModM(o2Pct)), [gasMix, o2Pct]);
+
+  function addManualSpecies() {
+    const val = manualSpeciesInput.trim();
+    if (!val) return;
+    if (!species.includes(val)) setSpecies((prev) => [...prev, val]);
+    setManualSpeciesInput('');
+  }
 
   function applyUserDefaults() {
     const df = settings.defaults;
@@ -148,7 +195,7 @@ export function ScubaLogComposer({
     setGasMix(imp.gasMix);
     setO2Pct(imp.o2Pct);
     setSafetyStop(imp.safetyStop);
-    onToast(`⌚ ${imp.computerModel} 기록(${imp.depthM}m · ${imp.durationMin}분 · ${imp.gasMix})을 불러왔어요!`);
+    onToast(`${imp.computerModel} 기록(${imp.depthM}m · ${imp.durationMin}분 · ${imp.gasMix})을 불러왔어요!`);
   }
 
   useEffect(() => {
@@ -169,18 +216,7 @@ export function ScubaLogComposer({
       });
       setPhotoPreviewUrl(dataUrl);
       setPhotoInfo(`WebP 압축 완료 (${Math.round(webpBlob.size / 1024)}KB)`);
-
-      const res = await fetch('/api/ai/species', { method: 'POST' }).catch(() => null);
-      if (res && res.ok) {
-        const data = (await res.json()) as { candidates: Array<{ commonEn: string; commonKo: string; confidence: number }> };
-        setAiCandidates(data.candidates);
-      } else {
-        setAiCandidates([
-          { commonEn: 'Reef manta ray', commonKo: '산호초 만타가오리', confidence: 0.96 },
-          { commonEn: 'Green turtle', commonKo: '푸른바다거북', confidence: 0.88 },
-        ]);
-      }
-      onToast('사진을 피드 커버로 등록하고 AI 생물 후보를 분석했어요!');
+      onToast('사진을 피드 커버로 등록했어요!');
     } catch {
       onToast('사진 압축에 실패했습니다.');
     }
@@ -206,8 +242,8 @@ export function ScubaLogComposer({
           site: site.trim() || 'Manta Point',
           region: region.trim() || 'Nusa Penida',
           country: country.trim().toUpperCase() || 'ID',
-          lat: -8.80216,
-          lng: 115.54431,
+          lat: matchedRegion.lat,
+          lng: matchedRegion.lng,
           accuracyM: 6,
           date,
           entryTime,
@@ -230,7 +266,7 @@ export function ScubaLogComposer({
           computerModel,
           story: [note1 || `${site}에서 남긴 다이빙 로그`, note2, note3],
           moods: moods.length ? moods : ['평온'],
-          species: species.length ? species : ['Reef manta ray'],
+          species: species.length ? species : [matchedRegion.species[0]?.commonEn ?? 'Reef manta ray'],
           photoKeys: [],
           photoPreviewUrl,
           photoTheme: 'manta',
@@ -252,26 +288,29 @@ export function ScubaLogComposer({
     <form onSubmit={handleSubmit}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onCancel}>
-          ← 취소
+          <AppIcon name="back" size={15} /> 취소
         </button>
-        <strong style={{ fontSize: 17 }}>✍️ 새 다이브 로그 ({mode === 'freedive' ? '프리' : '스쿠버'})</strong>
+        <strong style={{ fontSize: 16 }}>새 다이브 로그 ({mode === 'freedive' ? '프리' : '스쿠버'})</strong>
         <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onOpenSettings}>
-          ⚙️ 세팅
+          <AppIcon name="settings" size={15} />
         </button>
       </div>
 
-      {/* 1. 다이브 컴퓨터 연동 배너 (수동 입력 기본 + 연동 시 1탭 불러오기) */}
+      {/* 1. 다이브 컴퓨터 연동 배너 */}
       <div className={`card ${settings.computer.connected ? 'card-amber' : ''}`} style={{ padding: 12 }}>
         {settings.computer.connected ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 800 }}>⌚ {settings.computer.modelName} 연동됨</div>
-              <div style={{ fontSize: 11, opacity: 0.85 }}>수동 입력하거나 컴퓨터 최근 로그를 불러올 수 있어요</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AppIcon name="computer" size={20} color="#9B6207" />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800 }}>{settings.computer.modelName} 연동됨</div>
+                <div style={{ fontSize: 11, opacity: 0.85 }}>수동 입력하거나 컴퓨터 최근 로그를 불러올 수 있어요</div>
+              </div>
             </div>
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              style={{ minHeight: 42 }}
+              style={{ minHeight: 40 }}
               onClick={() => applyComputerImport(fetchLatestDiveFromComputer(settings.computer))}
             >
               불러오기
@@ -279,74 +318,90 @@ export function ScubaLogComposer({
           </div>
         ) : (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 800 }}>✍️ 수동 입력 모드 (기본)</div>
-              <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>페르딕스·순토·가민 연동은 설정에서 저장할 수 있어요</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AppIcon name="edit" size={18} color="#0D9E88" />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800 }}>수동 입력 모드 (기본)</div>
+                <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>페르딕스·순토·가민 연동은 설정에서 저장</div>
+              </div>
             </div>
-            <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 38 }} onClick={onOpenSettings}>
-              ⌚ 연동 설정
+            <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 36 }} onClick={onOpenSettings}>
+              <AppIcon name="computer" size={14} /> 연동
             </button>
           </div>
         )}
       </div>
 
-      {/* 2. 원탭 프리필 액션 (내 기본 세팅 / 이 투어 이전 로그 가져오기) */}
+      {/* 2. 원탭 프리필 액션 */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
         <button type="button" className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={applyUserDefaults}>
-          🎒 내 기본 세팅 적용
+          <AppIcon name="gear" size={15} /> 내 기본 세팅
         </button>
         <button type="button" className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={() => applyPreviousTourDive()}>
-          ↩️ 투어 이전 로그 불러오기
+          <AppIcon name="undo" size={15} /> 투어 이전 로그
         </button>
       </div>
 
       {/* 3. 투어 & 포인트 정보 */}
       <div className="card">
-        <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>📍 투어 · 포인트 · 일시</strong>
-        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-          <select
-            value={creatingNewTour ? '__new__' : tourId}
-            onChange={(e) => {
-              if (e.target.value === '__new__') {
-                setCreatingNewTour(true);
-              } else {
-                setCreatingNewTour(false);
-                setTourId(e.target.value);
-              }
-            }}
-            className="input-box"
-          >
-            {tourOptions.map((t) => (
-              <option key={t.id} value={t.id}>🧳 {t.name}</option>
-            ))}
-            <option value="__new__">＋ 새 투어 만들기</option>
-          </select>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
+          <AppIcon name="pin" size={16} color="#0D9E88" />
+          <span>투어 · 지역 · 포인트</span>
         </div>
+        <select
+          value={creatingNewTour ? '__new__' : tourId}
+          onChange={(e) => {
+            if (e.target.value === '__new__') setCreatingNewTour(true);
+            else { setCreatingNewTour(false); setTourId(e.target.value); }
+          }}
+          className="input-box"
+          style={{ marginBottom: 8 }}
+        >
+          {tourOptions.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <option value="__new__">+ 새 투어 만들기</option>
+        </select>
 
         {creatingNewTour && (
-          <input
-            className="input-box"
-            style={{ marginBottom: 8 }}
-            placeholder="새 투어 이름 (예: 2026.12 보홀 팡라오 투어)"
-            value={customTourName}
-            onChange={(e) => setCustomTourName(e.target.value)}
-          />
+          <input className="input-box" style={{ marginBottom: 8 }} placeholder="새 투어 이름 (예: 2026.12 보홀 팡라오 투어)" value={customTourName} onChange={(e) => setCustomTourName(e.target.value)} />
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8, marginBottom: 8 }}>
-          <input className="input-box" placeholder="포인트명 (예: Manta Point)" value={site} onChange={(e) => setSite(e.target.value)} required />
-          <input className="input-box" placeholder="지역 (예: Jeju)" value={region} onChange={(e) => setRegion(e.target.value)} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+          <select
+            className="input-box"
+            value={matchedRegion.id}
+            onChange={(e) => {
+              const r = WORLD_DIVE_REGIONS.find((x) => x.id === e.target.value);
+              if (r) {
+                setRegion(r.nameEn);
+                setCountry(r.countryCode);
+                if (r.sites[0]) setSite(r.sites[0].name);
+              }
+            }}
+          >
+            {WORLD_DIVE_REGIONS.map((r) => (
+              <option key={r.id} value={r.id}>{r.nameKo} ({r.countryCode})</option>
+            ))}
+          </select>
+          <input className="input-box" placeholder="포인트명" value={site} onChange={(e) => setSite(e.target.value)} required />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 76px', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <input type="date" className="input-box" value={date} onChange={(e) => setDate(e.target.value)} />
           <input type="time" className="input-box" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} />
-          <input className="input-box" maxLength={2} placeholder="국가" value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} />
         </div>
       </div>
 
-      {/* 4. 핵심 다이빙 수치 (수동 입력 최적화) */}
+      {/* 4. 핵심 다이빙 수치 + 실시간 SAC/MOD 참고 지표 */}
       <div className="card">
-        <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>📊 다이빙 핵심 데이터</strong>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
+            <AppIcon name="tank" size={16} color="#0D9E88" />
+            <span>다이빙 핵심 데이터</span>
+          </div>
+          {sacRate !== null && mode === 'scuba' && (
+            <span className="pill">개인 RMV {sacRate} L/min</span>
+          )}
+        </div>
+
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 8 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>최대 수심 (m)</div>
@@ -382,16 +437,48 @@ export function ScubaLogComposer({
         </div>
 
         {mode === 'scuba' && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700 }}>
-            <input type="checkbox" checked={safetyStop} onChange={(e) => setSafetyStop(e.target.checked)} />
-            안전정지 완료 (5m · 3분)
-          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700 }}>
+              <input type="checkbox" checked={safetyStop} onChange={(e) => setSafetyStop(e.target.checked)} />
+              안전정지 완료 (5m · 3분)
+            </label>
+            <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setShowBwraf((v) => !v)}>
+              <AppIcon name="checklist" size={13} /> BWRAF 체크
+            </button>
+          </div>
+        )}
+
+        {showBwraf && (
+          <div style={{ marginTop: 10, padding: 10, borderRadius: 12, background: '#F3FAFC' }}>
+            <div style={{ fontSize: 11, fontWeight: 800, marginBottom: 6 }}>입수 전 버디 안전 체크 (BWRAF)</div>
+            {BWRAF_ITEMS.map((item) => (
+              <label key={item} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, padding: '3px 0' }}>
+                <input
+                  type="checkbox"
+                  checked={bwrafChecked.includes(item)}
+                  onChange={() =>
+                    setBwrafChecked((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]))
+                  }
+                />
+                {item}
+              </label>
+            ))}
+          </div>
         )}
       </div>
 
-      {/* 5. 장비 & 나이트록스 세팅 */}
+      {/* 5. 장비 & 나이트록스 */}
       <div className="card">
-        <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>🎒 장비 · 가스(나이트록스) · 컨디션</strong>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
+            <AppIcon name="gear" size={16} color="#0D9E88" />
+            <span>장비 · 가스(나이트록스)</span>
+          </div>
+          {nitroxMod !== null && mode === 'scuba' && (
+            <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>MOD {nitroxMod}m (참고)</span>
+          )}
+        </div>
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px', gap: 8, marginBottom: 8 }}>
           <select className="input-box" value={suit} onChange={(e) => setSuit(e.target.value)}>
             {SUIT_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -437,9 +524,6 @@ export function ScubaLogComposer({
                 </button>
               ))}
             </div>
-            {gasMix === 'CUSTOM' && (
-              <input type="range" min={21} max={40} value={o2Pct} onChange={(e) => setO2Pct(Number(e.target.value))} style={{ width: '100%', marginBottom: 6 }} />
-            )}
           </>
         )}
 
@@ -467,25 +551,87 @@ export function ScubaLogComposer({
         </div>
       </div>
 
-      {/* 6. 사진(인스타 피드 커버) & 다이브 메모 */}
+      {/* 6. 지역별 주요 생물 추천 + 수기 입력 */}
+      <div className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 6 }}>
+          <AppIcon name="species" size={16} color="#0D9E88" />
+          <span>{ui('log.regional_species')} ({matchedRegion.nameKo})</span>
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {matchedRegion.species.map((sp) => {
+            const label = locale === 'ko' ? sp.commonKo : sp.commonEn;
+            const picked = species.includes(sp.commonEn) || species.includes(label);
+            return (
+              <button
+                key={sp.scientificName}
+                type="button"
+                className="pill"
+                onClick={() =>
+                  setSpecies((prev) =>
+                    picked ? prev.filter((x) => x !== sp.commonEn && x !== label) : [...prev, sp.commonEn],
+                  )
+                }
+                style={{
+                  minHeight: 38,
+                  cursor: 'pointer',
+                  border: '1.5px solid',
+                  borderColor: picked ? 'var(--c-primary)' : 'var(--c-border)',
+                  background: picked ? 'var(--c-primary-soft)' : 'var(--c-surface)',
+                  color: 'var(--c-text)',
+                }}
+              >
+                {picked && <AppIcon name="check" size={12} color="#0D9E88" />}
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 수기 생물 추가 입력 */}
+        <div style={{ display: 'flex', gap: 6, marginBottom: species.length ? 8 : 0 }}>
+          <input
+            className="input-box"
+            placeholder={ui('log.manual_species_ph')}
+            value={manualSpeciesInput}
+            onChange={(e) => setManualSpeciesInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addManualSpecies();
+              }
+            }}
+          />
+          <button type="button" className="btn btn-white btn-sm" onClick={addManualSpecies}>
+            {ui('log.add')}
+          </button>
+        </div>
+
+        {species.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {species.map((sp) => (
+              <button
+                key={sp}
+                type="button"
+                className="pill"
+                style={{ border: 'none', cursor: 'pointer', background: '#17323D', color: '#fff' }}
+                onClick={() => setSpecies((prev) => prev.filter((x) => x !== sp))}
+              >
+                {sp} ×
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 7. 사진 & 다이브 메모 */}
       <div className="card card-paper">
-        <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>📷 피드 사진 &amp; 다이빙 메모</strong>
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            minHeight: 48,
-            borderRadius: 14,
-            border: '1.5px dashed var(--p-border)',
-            cursor: 'pointer',
-            fontWeight: 800,
-            fontSize: 13,
-            marginBottom: 8,
-          }}
-        >
-          📷 수중 사진 선택 (인스타 피드 배경 + WebP 자동압축)
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
+          <AppIcon name="camera" size={16} color="#C2621F" />
+          <span>피드 사진 &amp; 다이브 노트</span>
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, borderRadius: 14, border: '1.5px dashed var(--p-border)', cursor: 'pointer', fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+          <AppIcon name="camera" size={16} />
+          <span>수중 사진 선택 (WebP 자동 압축)</span>
           <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void handlePhotoPick(e.target.files?.[0] ?? null)} />
         </label>
 
@@ -493,34 +639,6 @@ export function ScubaLogComposer({
           <div style={{ marginBottom: 8 }}>
             <img src={photoPreviewUrl} alt="Dive preview" style={{ width: '100%', borderRadius: 12, maxHeight: 170, objectFit: 'cover' }} />
             {photoInfo && <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)' }}>{photoInfo}</div>}
-          </div>
-        )}
-
-        {aiCandidates.length > 0 && (
-          <div style={{ marginBottom: 10 }}>
-            <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4 }}>🐠 AI 생물 후보 (탭해서 확정)</div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {aiCandidates.map((c) => {
-                const picked = species.includes(c.commonEn);
-                return (
-                  <button
-                    key={c.commonEn}
-                    type="button"
-                    className="pill"
-                    onClick={() => setSpecies((prev) => (picked ? prev.filter((x) => x !== c.commonEn) : [...prev, c.commonEn]))}
-                    style={{
-                      minHeight: 36,
-                      cursor: 'pointer',
-                      border: '1.5px solid',
-                      borderColor: picked ? 'var(--c-primary)' : 'var(--p-border)',
-                      background: picked ? 'var(--c-primary-soft)' : 'var(--p-surface)',
-                    }}
-                  >
-                    {c.commonKo} {Math.round(c.confidence * 100)}% {picked ? '✓' : '+'}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         )}
 
@@ -553,7 +671,8 @@ export function ScubaLogComposer({
       </div>
 
       <button type="submit" disabled={saving} className="btn btn-primary">
-        {saving ? '저장 중…' : '💾 다이브 로그 저장하기'}
+        <AppIcon name="check" size={18} color="#fff" />
+        <span>{saving ? '저장 중…' : '다이브 로그 저장하기'}</span>
       </button>
     </form>
   );
