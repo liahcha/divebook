@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="mochi idle">
+  <g>
+      <path id="mochi-tail" d="M 60 72 Q 61 85 57 91" fill="none" stroke="#4A6FA5" stroke-width="3.2" stroke-linecap="round"/>
+      <path id="mochi-body" d="M 18 52 C 30 32 48 30 60 32 C 72 30 90 32 102 52 C 90 64 74 74 60 74 C 46 74 30 64 18 52 Z" fill="#4A6FA5"/>
+      <ellipse id="mochi-belly" cx="60" cy="56" rx="22" ry="15" fill="#DCE8F5"/>
+      <ellipse cx="45" cy="55" rx="3.8" ry="2.2" fill="#FF9DB1" opacity="0.72"/>
+      <ellipse cx="75" cy="55" rx="3.8" ry="2.2" fill="#FF9DB1" opacity="0.72"/>
+      
+  <circle cx="52" cy="50" r="3.9" fill="#17323D"/><circle cx="50.7" cy="48.6" r="1.4" fill="#FFFFFF"/>
+  <circle cx="68" cy="50" r="3.9" fill="#17323D"/><circle cx="66.7" cy="48.6" r="1.4" fill="#FFFFFF"/>
+  <path d="M 56.8 56 Q 60 59.0 63.2 56" fill="none" stroke="#17323D" stroke-width="1.9" stroke-linecap="round"/></g>
+</svg>

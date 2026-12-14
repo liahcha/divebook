@@ -1,0 +1,113 @@
+export type UserRole = 'diver' | 'instructor';
+export type DiveMode = 'scuba' | 'freedive';
+export type AppTheme = 'pastel' | 'paper' | 'dark';
+export type Locale = 'ko' | 'en';
+export type BubuExpression = 'idle' | 'happy' | 'celebrate' | 'sleep' | 'curious' | 'sad';
+export type StampShape = 'circle' | 'square' | 'hexagon' | 'shield' | 'shell' | 'ribbon';
+export type StampBorder = 'solid' | 'double' | 'dashed' | 'rope' | 'bubble';
+export type StampInk = 'coral' | 'navy' | 'forest' | 'sunset' | 'aqua' | 'ink' | 'burgundy' | 'violet';
+export type StampEmblem = 'manta' | 'turtle' | 'anchor' | 'fin' | 'mask' | 'bubble' | 'shark' | 'coral';
+export type FreediveDiscipline = 'CWT' | 'FIM' | 'STA' | 'DYN';
+
+export interface DevAccountProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  handle: string;
+  role: UserRole;
+  preferredMode: DiveMode;
+  agency: string;
+  level: string;
+  isInstructor: boolean;
+  instructorVerified: boolean;
+  xp: number;
+  levelNum: number;
+  pearls: number;
+  bubuStage: 1 | 2 | 3 | 4 | 5;
+  quizStreakDays: number;
+  logStreakWeeks: number;
+  tanks: number;
+}
+
+export interface StampDesign {
+  shape: StampShape;
+  border: StampBorder;
+  ink: StampInk;
+  emblem: StampEmblem;
+  topText: string;
+  bottomText: string;
+  texture: number;
+  signature: boolean;
+  sigPath: string;
+}
+
+export interface DiveRecord {
+  id: string;
+  ownerId: string;
+  offlineClientId: string;
+  num: number;
+  mode: DiveMode;
+  site: string;
+  region: string;
+  country: string;
+  lat: number;
+  lng: number;
+  accuracyM: number;
+  date: string;
+  timestampMs: number;
+  depthM: number;
+  durationMin: number;
+  tempC: number;
+  visM: number;
+  story: [string, string, string];
+  moods: string[];
+  species: string[];
+  photoKeys: string[];
+  source: 'computer' | 'manual';
+  stampIds: string[];
+  freediveDiscipline?: FreediveDiscipline;
+  freediveValue?: number;
+  buddyPresent: boolean;
+  synced: boolean;
+}
+
+export interface StampRecord {
+  id: string;
+  ownerId: string;
+  type: 'instructor' | 'buddy' | 'shop';
+  issuer: string;
+  agency: string;
+  level: string;
+  site: string;
+  country: string;
+  date: string;
+  issuedAtMs: number;
+  diveId: string;
+  ink: StampInk;
+  emblem: StampEmblem;
+  shape: StampShape;
+  border: StampBorder;
+  state: 'issued' | 'pending_review' | 'revoked';
+  message: string;
+}
+
+export interface StampRequestRecord {
+  id: string;
+  fromName: string;
+  fromHandle: string;
+  diveId: string;
+  site: string;
+  date: string;
+  state: 'pending' | 'approved' | 'rejected';
+}
+
+export const INK_PRESETS: Record<StampInk, { name: string; hex: string }> = {
+  coral:    { name: '코랄',     hex: '#C2621F' },
+  navy:     { name: '네이비',   hex: '#2A4A72' },
+  forest:   { name: '포레스트', hex: '#2F6B4A' },
+  sunset:   { name: '선셋',     hex: '#C94F3D' },
+  aqua:     { name: '아쿠아',   hex: '#1E8A94' },
+  ink:      { name: '블랙잉크', hex: '#2B2B2B' },
+  burgundy: { name: '버건디',   hex: '#7A2E3C' },
+  violet:   { name: '바이올렛', hex: '#5B4A8F' },
+};

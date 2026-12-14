@@ -1,0 +1,236 @@
+import type {
+  DevAccountProfile,
+  DiveRecord,
+  FreediveDiscipline,
+  StampDesign,
+  StampEmblem,
+  StampInk,
+  StampRecord,
+  StampRequestRecord,
+  StampShape,
+} from './types';
+
+export const DEV_DIVER_ID = '11111111-1111-4111-8111-111111111111';
+export const DEV_INSTRUCTOR_ID = '22222222-2222-4222-8222-222222222222';
+
+export const DEV_ACCOUNTS: Record<'diver' | 'instructor', DevAccountProfile> = {
+  diver: {
+    id: DEV_DIVER_ID,
+    email: 'dev.diver@divebook.app',
+    displayName: '지원 (Dev 다이버)',
+    handle: '@jiwon_dev',
+    role: 'diver',
+    preferredMode: 'scuba',
+    agency: 'PADI',
+    level: 'Rescue Diver / AIDA 3',
+    isInstructor: false,
+    instructorVerified: false,
+    xp: 4820,
+    levelNum: 33,
+    pearls: 420,
+    bubuStage: 4,
+    quizStreakDays: 14,
+    logStreakWeeks: 8,
+    tanks: 5,
+  },
+  instructor: {
+    id: DEV_INSTRUCTOR_ID,
+    email: 'dev.instructor@divebook.app',
+    displayName: 'Daniel K. (Dev 강사)',
+    handle: '@daniel_inst',
+    role: 'instructor',
+    preferredMode: 'scuba',
+    agency: 'SSI',
+    level: 'Instructor',
+    isInstructor: true,
+    instructorVerified: true,
+    xp: 6450,
+    levelNum: 44,
+    pearls: 680,
+    bubuStage: 5,
+    quizStreakDays: 21,
+    logStreakWeeks: 12,
+    tanks: 5,
+  },
+};
+
+export const DEV_INSTRUCTOR_STAMP_DESIGN: StampDesign = {
+  shape: 'circle',
+  border: 'double',
+  ink: 'coral',
+  emblem: 'manta',
+  topText: 'DANIEL K.',
+  bottomText: 'SSI INSTRUCTOR',
+  texture: 2,
+  signature: true,
+  sigPath: 'M 32 76 Q 48 64 56 75 T 84 71',
+};
+
+const GLOBAL_SITES = [
+  { site: 'Manta Point', region: 'Nusa Penida', country: 'ID', lat: -8.80216, lng: 115.54431, temp: 26, vis: 18 },
+  { site: 'Crystal Bay', region: 'Nusa Penida', country: 'ID', lat: -8.7145, lng: 115.4581, temp: 22, vis: 24 },
+  { site: 'SD Point', region: 'Nusa Penida', country: 'ID', lat: -8.6712, lng: 115.5124, temp: 27, vis: 20 },
+  { site: '문섬 한개창', region: 'Jeju', country: 'KR', lat: 33.2269, lng: 126.5653, temp: 21, vis: 13 },
+  { site: '범섬 본섬', region: 'Jeju', country: 'KR', lat: 33.2175, lng: 126.5162, temp: 20, vis: 14 },
+  { site: 'Zamami Reef', region: 'Okinawa', country: 'JP', lat: 26.2289, lng: 127.3025, temp: 27, vis: 28 },
+  { site: 'Blue Corner', region: 'Palau', country: 'PW', lat: 7.1362, lng: 134.2211, temp: 29, vis: 30 },
+  { site: 'Pescador Island', region: 'Moalboal', country: 'PH', lat: 9.9244, lng: 123.3426, temp: 28, vis: 22 },
+  { site: 'Barracuda Point', region: 'Sipadan', country: 'MY', lat: 4.1149, lng: 118.6288, temp: 29, vis: 26 },
+];
+
+const STORY_POOL: Array<[string, string, string]> = [
+  ['물속이 조용해지는 순간', '거대한 그림자가 머리 위를 지났다', '숨을 아껴 쓰고 싶었던 7분'],
+  ['햇살이 모래 바닥에 춤췄다', '청소놀래기들이 바쁘게 움직였다', '출수할 때까지 마음이 고요했다'],
+  ['조류에 몸을 맡기고 날아갔다', '산호 언덕 너머 거북이 두 마리', '오늘 바다도 오래 기억될 듯'],
+  ['연산호 숲이 분홍빛으로 흔들렸다', '시야가 트이며 푸른 벽이 열렸다', '버디와 하이파이브로 마무리'],
+  ['호흡을 가다듬고 천천히 하강했다', '20m를 지나며 온몸이 가벼워졌다', '수면 휴식 때 본 하늘이 눈부셨다'],
+  ['부이 라인을 따라 고요하게 내려갔다', '이퀄라이징이 부드럽게 이어졌다', '기록보다 편안함이 좋았던 세션'],
+];
+
+const MOOD_SETS = [
+  ['감동', '평온'],
+  ['평온'],
+  ['추움', '조류'],
+  ['놀람', '집중'],
+  ['집중', '평온'],
+];
+
+const SPECIES_SETS = [
+  ['Reef manta ray', 'Cleaner wrasse'],
+  ['Green turtle', 'Clown anemonefish'],
+  ['Oceanic sunfish', 'Cleaner wrasse'],
+  ['Nudibranch', 'Pygmy seahorse'],
+  ['Hawksbill turtle', 'Bamboo shark'],
+  ['Wobbegong shark', 'Green turtle'],
+];
+
+const FREEDIVE_DISCIPLINES: FreediveDiscipline[] = ['CWT', 'FIM', 'STA', 'DYN'];
+
+/**
+ * Generates deterministic 150 realistic dives for Dev Diver:
+ * - 100 Scuba dives (#1 ~ #100)
+ * - 50 Freedive sessions (#101 ~ #150)
+ * Plus 16 stamps + instructor sample dives & pending requests.
+ */
+export function generateDevDiverDives(baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0)): DiveRecord[] {
+  const dives: DiveRecord[] = [];
+  const total = 150;
+
+  for (let i = 0; i < total; i++) {
+    const num = total - i; // 150 down to 1 (newest first)
+    const isFreedive = i % 3 === 0 && i < 150; // Exactly 50 freedive (i=0,3,6..147) + 100 scuba!
+    const mode = isFreedive ? 'freedive' : 'scuba';
+    const siteInfo = GLOBAL_SITES[i % GLOBAL_SITES.length];
+    const timestampMs = baseNowMs - (i + 1) * 36 * 3_600_000; // spaced ~1.5 days apart
+    const date = new Date(timestampMs).toISOString().slice(0, 10);
+
+    let depthM = Number((14 + ((i * 7) % 16) + ((i % 5) * 0.2)).toFixed(1));
+    let durationMin = 38 + ((i * 3) % 20);
+    let freediveDiscipline: FreediveDiscipline | undefined;
+    let freediveValue: number | undefined;
+    let buddyPresent = true;
+
+    if (mode === 'freedive') {
+      freediveDiscipline = FREEDIVE_DISCIPLINES[Math.floor(i / 3) % 4];
+      if (freediveDiscipline === 'CWT') {
+        depthM = Number((18 + ((i * 3) % 21)).toFixed(1));
+        freediveValue = -depthM;
+      } else if (freediveDiscipline === 'FIM') {
+        depthM = Number((15 + ((i * 2) % 17)).toFixed(1));
+        freediveValue = -depthM;
+      } else if (freediveDiscipline === 'STA') {
+        depthM = 1.2;
+        freediveValue = 165 + ((i * 7) % 90); // seconds
+      } else {
+        depthM = 2.0;
+        freediveValue = 50 + ((i * 5) % 40); // meters
+      }
+      durationMin = 45;
+      // Include 2 solo sessions so the safety-neutral buddy guard is visibly testable
+      if (i === 9 || i === 27) buddyPresent = false;
+    }
+
+    const pad = String(num).padStart(4, '0');
+    dives.push({
+      id: `d${num}`,
+      ownerId: DEV_DIVER_ID,
+      offlineClientId: `11111111-1111-4111-8111-00000000${pad}`,
+      num,
+      mode,
+      site: mode === 'freedive' ? `${siteInfo.site} Buoy` : siteInfo.site,
+      region: siteInfo.region,
+      country: siteInfo.country,
+      lat: siteInfo.lat,
+      lng: siteInfo.lng,
+      accuracyM: 5 + (i % 6),
+      date,
+      timestampMs,
+      depthM,
+      durationMin,
+      tempC: siteInfo.temp,
+      visM: siteInfo.vis,
+      story: STORY_POOL[i % STORY_POOL.length],
+      moods: MOOD_SETS[i % MOOD_SETS.length],
+      species: mode === 'scuba' ? SPECIES_SETS[i % SPECIES_SETS.length] : ['Green turtle'],
+      photoKeys: [],
+      source: i % 4 === 0 ? 'manual' : 'computer',
+      stampIds: i < 16 ? [`st${i + 1}`] : [],
+      freediveDiscipline,
+      freediveValue,
+      buddyPresent,
+      synced: true,
+    });
+  }
+
+  return dives;
+}
+
+export function generateDevStamps(dives: DiveRecord[], baseNowMs = Date.UTC(2026, 11, 14, 5, 0, 0)): StampRecord[] {
+  const issuers: Array<{
+    issuer: string;
+    agency: string;
+    level: string;
+    ink: StampInk;
+    emblem: StampEmblem;
+    shape: StampShape;
+    type: 'instructor' | 'buddy' | 'shop';
+  }> = [
+    { issuer: 'Daniel K.', agency: 'SSI', level: 'Instructor', ink: 'coral', emblem: 'manta', shape: 'circle', type: 'instructor' },
+    { issuer: '김민수', agency: 'PADI', level: 'MSDT', ink: 'forest', emblem: 'coral', shape: 'shield', type: 'instructor' },
+    { issuer: 'Kenji S.', agency: 'NAUI', level: 'Instructor', ink: 'sunset', emblem: 'turtle', shape: 'shell', type: 'instructor' },
+    { issuer: 'Maria L.', agency: 'SSI', level: 'Divemaster', ink: 'violet', emblem: 'shark', shape: 'hexagon', type: 'instructor' },
+    { issuer: 'Penida Blue Dive', agency: 'PADI 5★', level: 'Dive Center', ink: 'aqua', emblem: 'bubble', shape: 'circle', type: 'shop' },
+    { issuer: '현우 @hw', agency: 'BUDDY', level: 'Preset', ink: 'navy', emblem: 'fin', shape: 'circle', type: 'buddy' },
+  ];
+
+  return dives.slice(0, 16).map((d, idx) => {
+    const info = issuers[idx % issuers.length];
+    return {
+      id: `st${idx + 1}`,
+      ownerId: DEV_DIVER_ID,
+      type: info.type,
+      issuer: info.issuer,
+      agency: info.agency,
+      level: info.level,
+      site: d.site,
+      country: d.country,
+      date: d.date,
+      issuedAtMs: baseNowMs - (idx + 1) * 35 * 3_600_000,
+      diveId: d.id,
+      ink: info.ink,
+      emblem: info.emblem,
+      shape: info.shape,
+      border: idx % 2 === 0 ? 'double' : 'rope',
+      state: idx === 15 ? 'revoked' : 'issued',
+      message: idx === 15 ? '오발급으로 7일 내 회수됨' : `${d.site} 멋진 다이빙이었어요!`,
+    };
+  });
+}
+
+export function generateDevInstructorRequests(): StampRequestRecord[] {
+  return [
+    { id: 'rq1', fromName: '지원 (Dev 다이버)', fromHandle: '@jiwon_dev', diveId: 'd150', site: 'Manta Point Buoy', date: '2026-12-12', state: 'pending' },
+    { id: 'rq2', fromName: 'Lucía M.', fromHandle: '@lucia_m', diveId: 'd149', site: 'Crystal Bay', date: '2026-12-11', state: 'pending' },
+    { id: 'rq3', fromName: '민지 K.', fromHandle: '@minji_dive', diveId: 'd148', site: 'SD Point', date: '2026-12-10', state: 'pending' },
+  ];
+}

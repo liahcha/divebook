@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="Bubu stage 1 happy">
+  
+  <g>
+    
+    <path id="bubu-body" d="M 35 60 C 35 35 45 27 60 27 C 75 27 85 35 85 60 Z" fill="#5FB6D9"/>
+    <path d="M 60 27 C 74 27 84 35 85 57 C 79 44 70 35 58 32 Z" fill="#4A9FC4" opacity="0.45"/>
+    <ellipse id="bubu-belly" cx="60" cy="60" rx="18" ry="11" fill="#9FDCF0"/>
+    
+    
+    <g id="bubu-cheek" opacity="0.9"><ellipse cx="43.5" cy="54.5" rx="4.6" ry="2.8" fill="#FF9DB1"/><ellipse cx="76.5" cy="54.5" rx="4.6" ry="2.8" fill="#FF9DB1"/></g>
+    
+    <path id="bubu-eye-l" d="M 46.2 50.2 Q 51 44.0 55.8 50.2" fill="none" stroke="#17323D" stroke-width="2.6" stroke-linecap="round"/>
+    <path id="bubu-eye-r" d="M 64.2 50.2 Q 69 44.0 73.8 50.2" fill="none" stroke="#17323D" stroke-width="2.6" stroke-linecap="round"/>
+    <path id="bubu-mouth" d="M 53.8 55.5 Q 60 62.5 66.2 55.5" fill="none" stroke="#17323D" stroke-width="2.4" stroke-linecap="round"/>
+    <g id="bubu-egg-shell">
+      <path d="M 30 62 L 40 55 L 49 63 L 60 56 L 71 63 L 80 55 L 90 62 C 90 79 78 88 60 88 C 42 88 30 79 30 62 Z" fill="#FAF4E8"/>
+      <path d="M 30 62 C 30 79 42 88 60 88 C 72 88 82 83 87 74 C 76 80 52 82 34 70 Z" fill="#E2D6C0" opacity="0.5"/>
+      <path d="M 22 77 L 28 73 L 30 81 Z" fill="#FAF4E8"/>
+      <path d="M 92 75 L 99 79 L 91 83 Z" fill="#FAF4E8"/>
+    </g>
+    
+  </g>
+</svg>

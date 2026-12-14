@@ -1,0 +1,15 @@
+{
+  "name": "divebook-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "dev": "pnpm --filter @divebook/web dev",
+    "build": "pnpm --filter @divebook/domain build && pnpm --filter @divebook/web build",
+    "test": "pnpm --filter @divebook/domain test",
+    "typecheck": "pnpm -r typecheck",
+    "verify:proto": "node scripts/verify_prototype.mjs",
+    "deploy": "pnpm --filter @divebook/web run deploy",
+    "deploy:web": "pnpm --filter @divebook/web run deploy"
+  }
+}

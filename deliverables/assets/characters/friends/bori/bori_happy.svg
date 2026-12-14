@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="bori happy">
+  <g>
+      <g id="bori-tentacles" fill="#B06AD1">
+        <circle cx="38" cy="73" r="6.5"/><circle cx="50" cy="76" r="6.5"/><circle cx="70" cy="76" r="6.5"/><circle cx="82" cy="73" r="6.5"/>
+        <circle cx="38" cy="74" r="2.4" fill="#E8CDF5"/><circle cx="50" cy="77" r="2.4" fill="#E8CDF5"/><circle cx="70" cy="77" r="2.4" fill="#E8CDF5"/><circle cx="82" cy="74" r="2.4" fill="#E8CDF5"/>
+      </g>
+      <path id="bori-body" d="M 35 55 C 35 32 45 24 60 24 C 75 24 85 32 85 55 C 85 68 74 74 60 74 C 46 74 35 68 35 55 Z" fill="#B06AD1"/>
+      <ellipse cx="60" cy="64" rx="16" ry="8" fill="#E8CDF5" opacity="0.5"/>
+      <ellipse cx="44" cy="56" rx="3.8" ry="2.2" fill="#FF9DB1" opacity="0.72"/>
+      <ellipse cx="76" cy="56" rx="3.8" ry="2.2" fill="#FF9DB1" opacity="0.72"/>
+      
+    <path d="M 48.4 51.0 Q 52 46.2 55.6 51.0" fill="none" stroke="#17323D" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 64.4 51.0 Q 68 46.2 71.6 51.0" fill="none" stroke="#17323D" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 55.8 57 Q 60 61.4 64.2 57" fill="none" stroke="#17323D" stroke-width="2" stroke-linecap="round"/></g>
+</svg>

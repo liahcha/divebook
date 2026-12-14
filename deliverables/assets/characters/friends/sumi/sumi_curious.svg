@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="sumi curious">
+  <g transform="rotate(-6 60 54)">
+      <g id="sumi-arms" fill="#5B4A8F">
+        <rect x="44" y="66" width="6" height="16" rx="3"/><rect x="53" y="68" width="6" height="17" rx="3"/><rect x="61" y="68" width="6" height="17" rx="3"/><rect x="70" y="66" width="6" height="16" rx="3"/>
+      </g>
+      <path id="sumi-fins" d="M 42 32 L 60 18 L 78 32 Z" fill="#5B4A8F"/>
+      <path id="sumi-body" d="M 38 52 C 38 30 48 24 60 24 C 72 24 82 30 82 52 C 82 66 72 71 60 71 C 48 71 38 66 38 52 Z" fill="#5B4A8F"/>
+      <g id="sumi-glow" fill="#B9F2E0">
+        <circle cx="48" cy="36" r="2"/><circle cx="72" cy="36" r="2"/><circle cx="60" cy="31" r="2.2"/>
+      </g>
+      <ellipse cx="46" cy="57" rx="3.6" ry="2.1" fill="#FF9DB1" opacity="0.72"/>
+      <ellipse cx="74" cy="57" rx="3.6" ry="2.1" fill="#FF9DB1" opacity="0.72"/>
+      
+    <circle cx="52" cy="51" r="4.4" fill="#17323D"/><circle cx="50.6" cy="49.5" r="1.5" fill="#FFFFFF"/>
+    <circle cx="68" cy="51.4" r="3.4" fill="#17323D"/><circle cx="66.9" cy="50.0" r="1.2" fill="#FFFFFF"/>
+    <circle cx="60" cy="58.4" r="2" fill="#17323D"/></g>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="tobi happy">
+  <g>
+      <g id="tobi-fins" fill="#3FAE7E">
+        <ellipse cx="36" cy="56" rx="11" ry="5.5" transform="rotate(-24 36 56)"/>
+        <ellipse cx="84" cy="56" rx="11" ry="5.5" transform="rotate(24 84 56)"/>
+        <ellipse cx="44" cy="74" rx="7" ry="4" transform="rotate(25 44 74)"/>
+        <ellipse cx="76" cy="74" rx="7" ry="4" transform="rotate(-25 76 74)"/>
+      </g>
+      <ellipse id="tobi-shell" cx="60" cy="60" rx="22" ry="18" fill="#2A7A58"/>
+      <ellipse cx="60" cy="59" rx="16" ry="13" fill="#3FAE7E" opacity="0.35"/>
+      <circle id="tobi-head" cx="60" cy="36" r="14" fill="#3FAE7E"/>
+      <ellipse cx="50" cy="40" rx="3.4" ry="2" fill="#FF9DB1" opacity="0.72"/>
+      <ellipse cx="70" cy="40" rx="3.4" ry="2" fill="#FF9DB1" opacity="0.72"/>
+      
+    <path d="M 50.4 36.0 Q 54 31.2 57.6 36.0" fill="none" stroke="#17323D" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 62.4 36.0 Q 66 31.2 69.6 36.0" fill="none" stroke="#17323D" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 55.8 41 Q 60 45.4 64.2 41" fill="none" stroke="#17323D" stroke-width="2" stroke-linecap="round"/></g>
+</svg>

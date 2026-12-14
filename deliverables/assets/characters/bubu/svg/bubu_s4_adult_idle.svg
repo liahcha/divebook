@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="Bubu stage 4 idle">
+  
+  <g>
+    <path id="bubu-tail" d="M 88 55 C 98 44 107 40 109 47 C 110 53 103 56 99 58 C 105 61 108 67 104 72 C 99 75 93 68 88 63 Z" fill="#4A9FC4"/>
+    <path id="bubu-body" d="M 22 57 C 22 39 36 31 56 32 C 76 33 93 43 94 57 C 94 69 78 78 55 78 C 33 78 22 71 22 57 Z" fill="#5FB6D9"/>
+    <path d="M 48 32 C 70 33 88 41 93 53 C 82 44 65 40 44 39 Z" fill="#4A9FC4" opacity="0.45"/>
+    <path id="bubu-belly" d="M 25 63 C 36 73 72 74 88 64 C 80 76 36 78 25 63 Z" fill="#9FDCF0"/>
+    <g id="bubu-spots">
+      <g fill="#FFFFFF" opacity="0.86">
+        <circle cx="58" cy="39" r="2.1"/>
+        <circle cx="66" cy="43" r="2.7"/>
+        <circle cx="76" cy="47" r="2.4"/>
+        <circle cx="71" cy="54" r="2.2"/>
+        <circle cx="83" cy="54" r="1.9"/>
+        <circle cx="62" cy="49" r="1.8"/><circle cx="79" cy="41" r="1.7"/>
+      </g>
+    </g>
+    <g id="bubu-fins">
+      <path d="M 58 33 C 62 20 74 21 76 35 Z" fill="#4A9FC4"/>
+      <ellipse cx="44" cy="72" rx="10" ry="4.8" transform="rotate(18 44 72)" fill="#4A9FC4"/>
+      <ellipse cx="70" cy="72" rx="9" ry="4.4" transform="rotate(-14 70 72)" fill="#4A9FC4"/>
+    </g>
+    <g id="bubu-cheek" opacity="0.7"><ellipse cx="30.5" cy="57.5" rx="4.6" ry="2.7" fill="#FF9DB1"/><ellipse cx="63.5" cy="57.5" rx="4.6" ry="2.7" fill="#FF9DB1"/></g>
+    
+    <g id="bubu-eye-l"><circle cx="38" cy="52" r="5.4" fill="#17323D"/><circle cx="36.3" cy="50.2" r="1.9" fill="#FFFFFF"/></g>
+    <g id="bubu-eye-r"><circle cx="56" cy="52" r="5.4" fill="#17323D"/><circle cx="54.3" cy="50.2" r="1.9" fill="#FFFFFF"/></g>
+    <path id="bubu-mouth" d="M 42.5 59 Q 47 63.2 51.5 59" fill="none" stroke="#17323D" stroke-width="2.2" stroke-linecap="round"/>
+    
+    
+  </g>
+</svg>

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applySafeXp,
+  DEV_ACCOUNTS,
+  evaluateNewBadges,
+  generateDevDiverDives,
+  generateDevStamps,
+  validateStampIssue,
+} from '../src';
+
+describe('P3 Safety-Neutral XP Guard', () => {
+  it('allows whitelisted XP kinds', () => {
+    expect(applySafeXp(100, 10, 'log_save')).toEqual({ ok: true, xp: 110 });
+    expect(applySafeXp(100, 25, 'instructor_stamp')).toEqual({ ok: true, xp: 125 });
+  });
+
+  it('blocks non-whitelisted unsafe XP kinds', () => {
+    expect(applySafeXp(100, 50, 'depth_rank')).toEqual({ ok: false, xp: 100 });
+    expect(applySafeXp(100, 50, 'daily_dive_streak')).toEqual({ ok: false, xp: 100 });
+  });
+});
+
+describe('R1~R10 Stamp Issuance Validator', () => {
+  const now = Date.now();
+  const baseCtx = {
+    dive: { id: 'd1', timestampMs: now - 3_600_000, lat: -8.80216, lng: 115.54431 },
+    issuer: { id: 'inst1', instructorVerified: true, approvedAtMs: now - 30 * 86_400_000 },
+    recipientId: 'diver1',
+    method: 'qr' as const,
+    nowMs: now,
+    issuerGeo: { lat: -8.80216, lng: 115.54431 },
+    existingStamps: [],
+    recentIssues: { last24h: 5, last1h: 2 },
+  };
+
+  it('passes valid QR stamp', () => {
+    expect(validateStampIssue(baseCtx)).toEqual({ ok: true, fraudScore: 0 });
+  });
+
+  it('rejects unverified instructor (DJ-STAMP-403)', () => {
+    const res = validateStampIssue({ ...baseCtx, issuer: { ...baseCtx.issuer, instructorVerified: false } });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DJ-STAMP-403');
+  });
+
+  it('rejects duplicate dive+issuer (DJ-STAMP-409)', () => {
+    const res = validateStampIssue({
+      ...baseCtx,
+      existingStamps: [{ diveId: 'd1', issuerId: 'inst1', state: 'issued' }],
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DJ-STAMP-409');
+  });
+
+  it('rejects >72h dive (DJ-STAMP-410)', () => {
+    const res = validateStampIssue({ ...baseCtx, dive: { ...baseCtx.dive, timestampMs: now - 80 * 3_600_000 } });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DJ-STAMP-410');
+  });
+
+  it('rejects geofence >50km on request method (DJ-STAMP-412)', () => {
+    const res = validateStampIssue({
+      ...baseCtx,
+      method: 'request',
+      issuerGeo: { lat: 37.5665, lng: 126.978 },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DJ-STAMP-412');
+  });
+
+  it('rejects rate limit exceeded (DJ-STAMP-429)', () => {
+    const res = validateStampIssue({ ...baseCtx, recentIssues: { last24h: 60, last1h: 25 } });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DJ-STAMP-429');
+  });
+
+  it('holds high fraud score >= 70 (DJ-STAMP-451)', () => {
+    const res = validateStampIssue({
+      ...baseCtx,
+      pairHistory: { mutualLast7d: 4 },
+      fraudSignals: { accountAgeDays: 1, logCompleteness: 0.1, locationMismatch: true, networkDup: true },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DJ-STAMP-451');
+  });
+});
+
+describe('Badge Rule Engine', () => {
+  it('unlocks big5_manta when Reef manta ray is recorded', () => {
+    const earned = evaluateNewBadges(
+      {
+        dive_count: 1, site_count: 1, country_count: 1, trip_count: 1,
+        species_seen: ['Reef manta ray'], distinct_species: 1,
+        story_count: 1, photo_count: 1, video_count: 0,
+        stamp_count: 1, distinct_stamp_issuers: 1, distinct_stamp_countries: 1,
+        max_same_issuer_count: 1, buddy_stamp_count: 0, shop_stamp_count: 0,
+        friend_count: 0, invite_count: 0, cleanup_count: 0, quiz_streak: 0, log_streak_weeks: 1,
+      },
+      new Set(['first_dive']),
+    );
+    expect(earned.map((b) => b.code)).toContain('big5_manta');
+    expect(earned.map((b) => b.code)).toContain('stamp_first');
+  });
+});
+
+describe('Dev Accounts & 150-Log Seed Dataset', () => {
+  it('provides diver and verified instructor dev profiles', () => {
+    expect(DEV_ACCOUNTS.diver.role).toBe('diver');
+    expect(DEV_ACCOUNTS.instructor.role).toBe('instructor');
+    expect(DEV_ACCOUNTS.instructor.instructorVerified).toBe(true);
+  });
+
+  it('generates exactly 150 dives (100 scuba + 50 freedive) and 16 stamps', () => {
+    const dives = generateDevDiverDives();
+    const scuba = dives.filter((d) => d.mode === 'scuba');
+    const freedive = dives.filter((d) => d.mode === 'freedive');
+    const soloFreedive = freedive.filter((d) => !d.buddyPresent);
+    const stamps = generateDevStamps(dives);
+
+    expect(dives).toHaveLength(150);
+    expect(scuba).toHaveLength(100);
+    expect(freedive).toHaveLength(50);
+    expect(soloFreedive.length).toBeGreaterThanOrEqual(2);
+    expect(stamps).toHaveLength(16);
+    expect(stamps.some((s) => s.state === 'revoked')).toBe(true);
+  });
+});

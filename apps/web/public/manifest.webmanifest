@@ -1,0 +1,31 @@
+{
+  "name": "Dive Book — Bubu's Paper Dive",
+  "short_name": "Dive Book",
+  "description": "다이브컴퓨터가 숫자를 적고, 당신은 기억을 적는다. 오프라인 우선 다이빙 저널 & 강사 도장 여권.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3FAFC",
+  "theme_color": "#14C7AB",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

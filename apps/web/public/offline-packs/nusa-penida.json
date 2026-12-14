@@ -1,0 +1,17 @@
+{
+  "region": "Nusa Penida",
+  "country": "ID",
+  "version": "2026-12",
+  "attribution": "OpenStreetMap · OBIS/GBIF · Community / SST: Copernicus Marine",
+  "sites": [
+    { "slug": "manta-point-penida", "name": "Manta Point", "lat": -8.80216, "lng": 115.54431, "accuracyM": 6, "depth": "8~25m", "current": "moderate" },
+    { "slug": "crystal-bay-penida", "name": "Crystal Bay", "lat": -8.71450, "lng": 115.45810, "accuracyM": 8, "depth": "12~32m", "current": "strong" },
+    { "slug": "sd-point-penida", "name": "SD Point", "lat": -8.67120, "lng": 115.51240, "accuracyM": 7, "depth": "10~28m", "current": "drift" }
+  ],
+  "seasonalSpecies": [
+    { "scientificName": "Mobula alfredi", "commonEn": "Reef manta ray", "commonKo": "산호초 만타가오리", "protected": true },
+    { "scientificName": "Chelonia mydas", "commonEn": "Green turtle", "commonKo": "푸른바다거북", "protected": true },
+    { "scientificName": "Mola alexandrini", "commonEn": "Oceanic sunfish", "commonKo": "몰라몰라(개복치)", "protected": true },
+    { "scientificName": "Labroides dimidiatus", "commonEn": "Cleaner wrasse", "commonKo": "청소놀래기", "protected": false }
+  ]
+}

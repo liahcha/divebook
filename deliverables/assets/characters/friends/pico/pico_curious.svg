@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="pico curious">
+  <g transform="rotate(-6 60 54)">
+      <g id="pico-feelers" fill="none" stroke="#FFC9B8" stroke-width="2.2" stroke-linecap="round">
+        <path d="M 46 38 Q 30 22 22 28"/><path d="M 54 36 Q 42 18 34 22"/>
+      </g>
+      <path id="pico-tail" d="M 78 60 C 89 55 95 62 90 70 C 85 74 78 70 76 66 Z" fill="#FF8A6B"/>
+      <ellipse id="pico-body" cx="58" cy="56" rx="23" ry="17" fill="#FF8A6B"/>
+      <path d="M 48 41 C 55 41 62 41 68 44 L 66 70 C 59 72 52 72 46 69 Z" fill="#FFC9B8" opacity="0.65"/>
+      <ellipse cx="42" cy="58" rx="3.5" ry="2" fill="#FF9DB1" opacity="0.8"/>
+      <ellipse cx="66" cy="58" rx="3.5" ry="2" fill="#FF9DB1" opacity="0.8"/>
+      
+    <circle cx="48" cy="52" r="4.4" fill="#17323D"/><circle cx="46.6" cy="50.5" r="1.5" fill="#FFFFFF"/>
+    <circle cx="60" cy="52.4" r="3.4" fill="#17323D"/><circle cx="58.9" cy="51.0" r="1.2" fill="#FFFFFF"/>
+    <circle cx="54" cy="59.4" r="2" fill="#17323D"/></g>
+</svg>

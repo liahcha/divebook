@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="bori curious">
+  <g transform="rotate(-6 60 54)">
+      <g id="bori-tentacles" fill="#B06AD1">
+        <circle cx="38" cy="73" r="6.5"/><circle cx="50" cy="76" r="6.5"/><circle cx="70" cy="76" r="6.5"/><circle cx="82" cy="73" r="6.5"/>
+        <circle cx="38" cy="74" r="2.4" fill="#E8CDF5"/><circle cx="50" cy="77" r="2.4" fill="#E8CDF5"/><circle cx="70" cy="77" r="2.4" fill="#E8CDF5"/><circle cx="82" cy="74" r="2.4" fill="#E8CDF5"/>
+      </g>
+      <path id="bori-body" d="M 35 55 C 35 32 45 24 60 24 C 75 24 85 32 85 55 C 85 68 74 74 60 74 C 46 74 35 68 35 55 Z" fill="#B06AD1"/>
+      <ellipse cx="60" cy="64" rx="16" ry="8" fill="#E8CDF5" opacity="0.5"/>
+      <ellipse cx="44" cy="56" rx="3.8" ry="2.2" fill="#FF9DB1" opacity="0.72"/>
+      <ellipse cx="76" cy="56" rx="3.8" ry="2.2" fill="#FF9DB1" opacity="0.72"/>
+      
+    <circle cx="52" cy="50" r="4.4" fill="#17323D"/><circle cx="50.6" cy="48.5" r="1.5" fill="#FFFFFF"/>
+    <circle cx="68" cy="50.4" r="3.4" fill="#17323D"/><circle cx="66.9" cy="49.0" r="1.2" fill="#FFFFFF"/>
+    <circle cx="60" cy="58.4" r="2" fill="#17323D"/></g>
+</svg>
