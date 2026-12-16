@@ -1,0 +1,99 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // P3 Safety-Neutrality Guard: strictly whitelist safe XP kinds
+    function isSafeXpKind(kind) {
+      return kind in [
+        'log_save', 'story', 'photo', 'species_confirm', 'new_species',
+        'community_verify', 'quiz_correct', 'quiz_complete', 'path_node',
+        'cleanup', 'instructor_stamp', 'shop_stamp', 'buddy_stamp',
+        'buddy_tag', 'daily_care', 'species_study', 'safety_habit',
+        'gear_rinse', 'invite'
+      ];
+    }
+
+    // 1. User Profile & Subcollections (Private by default, owner read/write)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId);
+      allow delete: if false;
+
+      // User Dive Logs (offlineClientId used as doc ID for idempotent sync)
+      match /dives/{diveId} {
+        allow read: if isOwner(userId) ||
+          (isSignedIn() && resource.data.isPublic == true);
+        allow create, update, delete: if isOwner(userId);
+      }
+
+      // User Received Stamps (Instructor / Resort Shop / Buddy)
+      match /stamps/{stampId} {
+        allow read: if isOwner(userId);
+        allow create: if isSignedIn();
+        allow update: if isOwner(userId) || (isSignedIn() && resource.data.issuerUid == request.auth.uid);
+        allow delete: if false;
+      }
+
+      // User Dive Settings (Gear defaults, Nitrox, Dive Computer profile)
+      match /settings/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Bubu Cosmetics & Earned Badges
+      match /badges/{badgeCode} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // P3 Safety-Neutral XP Ledger (append-only, rejects unsafe kinds)
+      match /xp_ledger/{entryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isSafeXpKind(request.resource.data.kind)
+          && request.resource.data.delta is int
+          && request.resource.data.delta > 0
+          && request.resource.data.delta <= 350;
+        allow update, delete: if false;
+      }
+    }
+
+    // 2. Stamp Requests (Diver -> Instructor or Dive Resort Owner)
+    match /stamp_requests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
+      allow update: if isSignedIn();
+      allow delete: if false;
+    }
+
+    // 3. Append-Only Stamp Audit Log (R10 Compliance)
+    match /stamp_audit_logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    // 4. Verified Public Reference Catalogs (Read-only for clients)
+    match /world_dive_regions/{regionId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /marine_guide_books/{bookId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /marine_book_species/{speciesId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

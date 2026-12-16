@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DEV_ACCOUNTS, WORLD_LANGUAGES } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { BubuSvg } from '../../components/BubuSvg';
 import {
+  completeMagicLinkSignInIfPresent,
   loginAsDevAccount,
   sendMagicLink,
   signInWithEmailPassword,
@@ -10,7 +11,7 @@ import {
   signUpWithEmailPassword,
   type ActiveSession,
 } from '../../lib/auth';
-import { isSupabaseConfigured } from '../../lib/supabase';
+import { isFirebaseConfigured } from '../../lib/firebase';
 
 interface LoginScreenProps {
   locale: string;
@@ -28,6 +29,12 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    void completeMagicLinkSignInIfPresent().then((sess) => {
+      if (sess) onLoggedIn(sess);
+    });
+  }, []);
+
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -41,6 +48,7 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
       } else if (authTab === 'signup') {
         const res = await signUpWithEmailPassword(email.trim(), password, displayName.trim(), isInstructor);
         if (res.error) setErrorMsg(res.error);
+        else if (res.session) onLoggedIn(res.session);
         else if (res.message) setStatusMsg(res.message);
       } else {
         const res = await sendMagicLink(email.trim());
@@ -108,15 +116,15 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
           </div>
         </div>
 
-        {/* 실제 Supabase Auth 로그인/회원가입 */}
+        {/* 실제 Firebase Auth 로그인/회원가입 */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15 }}>
               <AppIcon name="shield" size={17} color="#0D9E88" />
               <span>계정 로그인 · 회원가입</span>
             </div>
-            <span className="pill" style={{ background: isSupabaseConfigured ? 'var(--c-primary-soft)' : '#FFF3DF', color: isSupabaseConfigured ? 'var(--c-primary-deep)' : '#9B6207' }}>
-              {isSupabaseConfigured ? 'Supabase 연결됨' : '로컬 모드'}
+            <span className="pill" style={{ background: isFirebaseConfigured ? 'var(--c-primary-soft)' : '#FFF3DF', color: isFirebaseConfigured ? 'var(--c-primary-deep)' : '#9B6207' }}>
+              {isFirebaseConfigured ? 'Firebase 연결됨' : '로컬 모드'}
             </span>
           </div>
 
@@ -174,6 +182,7 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
               onClick={async () => {
                 const res = await signInWithOAuthProvider('google');
                 if (res.error) setErrorMsg(res.error);
+                else if (res.session) onLoggedIn(res.session);
               }}
             >
               <AppIcon name="google" size={16} />
@@ -186,6 +195,7 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
               onClick={async () => {
                 const res = await signInWithOAuthProvider('apple');
                 if (res.error) setErrorMsg(res.error);
+                else if (res.session) onLoggedIn(res.session);
               }}
             >
               <AppIcon name="apple" size={16} />

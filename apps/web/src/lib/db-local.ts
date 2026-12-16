@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { collection, doc, getDocs, orderBy, query, setDoc } from 'firebase/firestore';
 import {
   DEV_DIVER_ID,
   DEV_INSTRUCTOR_ID,
@@ -9,12 +10,12 @@ import {
   type StampRecord,
   type StampRequestRecord,
 } from '@divebook/domain';
-import { supabase } from './supabase';
+import { firestoreDb } from './firebase';
 
 export interface SyncQueueItem {
   id?: number;
   offlineClientId: string;
-  entityType: 'dive' | 'photo';
+  entityType: 'dive' | 'stamp' | 'photo';
   payload: Record<string, unknown>;
   createdAtMs: number;
   retries: number;
@@ -63,49 +64,97 @@ export async function ensureDevSeedLoaded(): Promise<void> {
   }
 }
 
-export async function flushSyncQueueToSupabase(userId: string): Promise<{ synced: number; skipped: number }> {
+/**
+ * Removes undefined properties recursively before writing to Firestore
+ * (Firestore rejects explicit `undefined` values).
+ */
+function stripUndefined<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj)) as T;
+}
+
+/**
+ * Idempotently flushes offline queue records to Cloud Firestore:
+ * - users/{userId}/dives/{offlineClientId}
+ * - users/{userId}/stamps/{stampId}
+ */
+export async function flushSyncQueueToFirebase(userId: string): Promise<{ synced: number; skipped: number }> {
   const items = await localDb.syncQueue.toArray();
   if (items.length === 0) return { synced: 0, skipped: 0 };
 
-  if (!supabase) {
+  if (!firestoreDb) {
     return { synced: 0, skipped: items.length };
   }
 
   let synced = 0;
   for (const item of items) {
-    if (item.entityType === 'dive') {
-      const d = item.payload as unknown as DiveRecord;
-      const { error } = await supabase.from('dives').upsert(
-        {
-          user_id: userId,
-          offline_client_id: d.offlineClientId,
-          dive_number: d.num,
-          mode: d.mode,
-          source: d.source,
-          site_name: d.site,
-          region: d.region,
-          country_code: d.country,
-          accuracy_m: d.accuracyM,
-          dive_started_at: new Date(d.timestampMs).toISOString(),
-          depth_m: d.depthM,
-          duration_min: d.durationMin,
-          temp_c: d.tempC,
-          vis_m: d.visM,
-          story_lines: d.story,
-          moods: d.moods,
-          freedive_discipline: d.freediveDiscipline ?? null,
-          freedive_pb_value: d.freediveValue ?? null,
-          buddy_present: d.buddyPresent,
-        },
-        { onConflict: 'offline_client_id' },
-      );
-
-      if (!error && item.id !== undefined) {
-        await localDb.syncQueue.delete(item.id);
-        await localDb.dives.update(d.id, { synced: true });
-        synced++;
+    try {
+      if (item.entityType === 'dive') {
+        const d = item.payload as unknown as DiveRecord;
+        await setDoc(
+          doc(firestoreDb, 'users', userId, 'dives', d.offlineClientId),
+          stripUndefined({
+            ...d,
+            ownerId: userId,
+            synced: true,
+            updatedAtMs: Date.now(),
+          }),
+          { merge: true },
+        );
+        if (item.id !== undefined) {
+          await localDb.syncQueue.delete(item.id);
+          await localDb.dives.update(d.id, { synced: true });
+          synced++;
+        }
+      } else if (item.entityType === 'stamp') {
+        const st = item.payload as unknown as StampRecord;
+        await setDoc(
+          doc(firestoreDb, 'users', userId, 'stamps', st.id),
+          stripUndefined({ ...st, ownerId: userId }),
+          { merge: true },
+        );
+        if (item.id !== undefined) {
+          await localDb.syncQueue.delete(item.id);
+          synced++;
+        }
       }
+    } catch {
+      // keep in local queue for retry when back online
     }
   }
+
   return { synced, skipped: items.length - synced };
+}
+
+/**
+ * Pulls user's dives & stamps from Cloud Firestore into local Dexie IndexedDB
+ * for multi-device offline-first continuity.
+ */
+export async function pullFromFirebaseToLocal(userId: string): Promise<number> {
+  if (!firestoreDb) return 0;
+  try {
+    const divesSnap = await getDocs(
+      query(collection(firestoreDb, 'users', userId, 'dives'), orderBy('timestampMs', 'desc')),
+    );
+    const stampsSnap = await getDocs(collection(firestoreDb, 'users', userId, 'stamps'));
+
+    const remoteDives = divesSnap.docs.map((docSnap) => ({
+      ...(docSnap.data() as DiveRecord),
+      ownerId: userId,
+      synced: true,
+    }));
+    const remoteStamps = stampsSnap.docs.map((docSnap) => ({
+      ...(docSnap.data() as StampRecord),
+      ownerId: userId,
+    }));
+
+    if (remoteDives.length > 0 || remoteStamps.length > 0) {
+      await localDb.transaction('rw', [localDb.dives, localDb.stamps], async () => {
+        if (remoteDives.length > 0) await localDb.dives.bulkPut(remoteDives);
+        if (remoteStamps.length > 0) await localDb.stamps.bulkPut(remoteStamps);
+      });
+    }
+    return remoteDives.length;
+  } catch {
+    return 0;
+  }
 }

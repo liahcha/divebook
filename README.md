@@ -1,7 +1,7 @@
 # Dive Book — Bubu's Paper Dive
 
 > **"다이브컴퓨터가 숫자를 적고, 당신은 기억을 적는다."**  
-> 오프라인 우선 PWA(React + Vite + Dexie) · Cloudflare Workers(+ Static Assets) · Supabase Free(PostgreSQL + PostGIS + Auth + Storage) 기반 다이빙 저널 & 강사 도장 여권 프로젝트
+> 오프라인 우선 PWA(React + Vite + Dexie) · Cloudflare Workers(+ Static Assets) · **Firebase Spark Free (Cloud Firestore + Firebase Auth)** 기반 다이빙 저널 & 강사/리조트 도장 여권 프로젝트 (비활성 일시중지/삭제 없음 · \$0/월)
 
 ---
 
@@ -22,12 +22,16 @@ pnpm install
 ```bash
 cp apps/web/.env.example apps/web/.env.local
 ```
-`apps/web/.env.local`에 아래 값을 채웁니다 (Supabase 대시보드 → `Project Settings` → `API`):
+`apps/web/.env.local`에 아래 값을 채웁니다 (Firebase Console → `프로젝트 설정` → `내 앱(웹)`):
 ```env
-VITE_SUPABASE_URL=https://<PROJECT_REF>.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=<SUPABASE_PUBLISHABLE_OR_ANON_KEY>
-VITE_API_BASE_URL=/api
+VITE_FIREBASE_API_KEY=<YOUR_FIREBASE_API_KEY>
+VITE_FIREBASE_AUTH_DOMAIN=<YOUR_PROJECT_ID>.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=<YOUR_PROJECT_ID>
+VITE_FIREBASE_STORAGE_BUCKET=<YOUR_PROJECT_ID>.firebasestorage.app
+VITE_FIREBASE_MESSAGING_SENDER_ID=<YOUR_SENDER_ID>
+VITE_FIREBASE_APP_ID=<YOUR_APP_ID>
 ```
+> 자세한 컬렉션 스키마 및 Firebase 무료 플랜 가이드는 [docs/FIREBASE_DATABASE_DESIGN.md](docs/FIREBASE_DATABASE_DESIGN.md)를 참고하세요.
 
 ### 3) 로컬 개발 서버 실행 (PWA + Cloudflare Worker 동시 기동)
 ```bash
@@ -54,12 +58,15 @@ pnpm deploy:web
 | **개발용 다이버** (`@jiwon_dev`) | `dev.diver@divebook.app` | `DiveBookDev2026!` | **총 150로그** (스쿠버 100건 + 프리다이빙 50건, 솔로 세션 안전가드 테스트 포함) + 도장 16건(회수됨 1건 포함) |
 | **개발용 강사** (`@daniel_inst`) | `dev.instructor@divebook.app` | `DiveBookDev2026!` | SSI 인증 강사, 커스텀 도장 디자인, 학생 도장 요청 3건, QR 30초 발급, R1~R10 거부 코드 6종 테스트 |
 
-### Supabase SQL 적용 순서 (새 프로젝트 세팅 시 1회)
-Supabase 대시보드 → **SQL Editor**에서 아래 4개 파일을 순서대로 실행합니다:
-1. `supabase/migrations/20261214000000_init_divebook.sql` — PostGIS 스키마, 전 테이블 RLS, P3 XP 화이트리스트, R10 불변 감사로그, `dive-photos` Storage 버킷
-2. `supabase/seed.sql` — 기본 다이브 포인트, 해양생물 도감, 뱃지 룰, Dive Path 초기 시드
-3. `supabase/seed_world_atlas.sql` — 전세계 12개 대표 다이빙 지역 포인트·구글맵 리조트(`google_place_id` 전용)·에코시스템 생물 DB
-4. `supabase/seed_dev_accounts.sql` — 개발용 다이버(150로그) + 강사 계정 및 샘플 도장/요청 시드
+### Firebase Firestore 규칙 & 인덱스 배포 (새 프로젝트 세팅 시 1회)
+```bash
+npx firebase-tools login
+npx firebase-tools use <YOUR_PROJECT_ID>
+npx firebase-tools deploy --only firestore
+```
+- `firebase/firestore.rules`: 본인 데이터 격리, P3 안전 중립 XP 화이트리스트, R10 불변 감사로그, 공용 도감/지역 Read-only 보호
+- `firebase/firestore.indexes.json`: 국가·투어·모드·도장 복합 인덱스
+- *(참고: 이전 PostgreSQL/PostGIS 설계안은 `db/` 및 `supabase/` 폴더에 아카이브로 보존되어 있습니다.)*
 
 ---
 

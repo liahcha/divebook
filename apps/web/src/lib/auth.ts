@@ -1,10 +1,25 @@
+import {
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  isSignInWithEmailLink,
+  OAuthProvider,
+  sendSignInLinkToEmail,
+  signInWithEmailAndPassword,
+  signInWithEmailLink,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { DEV_ACCOUNTS, type DevAccountProfile } from '@divebook/domain';
-import { supabase } from './supabase';
+import { firebaseAuth, firestoreDb } from './firebase';
 
-const SESSION_KEY = 'divebook_active_session_v1';
+const SESSION_KEY = 'divebook_active_session_v2';
+const MAGIC_EMAIL_KEY = 'divebook_magic_email_v1';
 
 export interface ActiveSession {
-  kind: 'dev' | 'supabase';
+  kind: 'dev' | 'firebase';
   profile: DevAccountProfile;
 }
 
@@ -41,6 +56,18 @@ export function saveCustomProfile(profile: DevAccountProfile): void {
   try {
     localStorage.setItem(`divebook_profile_v1_${profile.id}`, JSON.stringify(profile));
   } catch {}
+
+  // Also sync user profile to Firestore if signed in with Firebase Auth
+  if (firestoreDb && firebaseAuth?.currentUser?.uid === profile.id) {
+    void setDoc(
+      doc(firestoreDb, 'users', profile.id),
+      {
+        ...profile,
+        updatedAtMs: Date.now(),
+      },
+      { merge: true },
+    ).catch(() => {});
+  }
 }
 
 export function loadCustomProfile(userId: string): DevAccountProfile | null {
@@ -52,36 +79,37 @@ export function loadCustomProfile(userId: string): DevAccountProfile | null {
   }
 }
 
-export async function signInWithEmailPassword(
-  email: string,
-  password: string,
-): Promise<{ session?: ActiveSession; error?: string }> {
-  if (!supabase) {
-    return { error: 'Supabase 환경변수(.env.local)가 아직 설정되지 않았습니다. 아래 개발용 빠른 로그인을 이용해 주세요.' };
-  }
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data.user) {
-    return { error: error?.message ?? '로그인에 실패했습니다.' };
-  }
+async function buildOrLoadFirestoreProfile(user: User, fallbackDisplayName?: string, requestedInstructor = false): Promise<DevAccountProfile> {
+  const email = user.email ?? '';
+  const isDevInst = email === DEV_ACCOUNTS.instructor.email;
+  const isDevDiver = email === DEV_ACCOUNTS.diver.email;
 
-  const user = data.user;
-  const isDevInst = user.email === DEV_ACCOUNTS.instructor.email;
-  const isDevDiver = user.email === DEV_ACCOUNTS.diver.email;
+  if (firestoreDb) {
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'users', user.uid));
+      if (snap.exists()) {
+        return { ...(snap.data() as DevAccountProfile), id: user.uid };
+      }
+    } catch {
+      // fall through to default profile creation
+    }
+  }
 
   const baseProfile: DevAccountProfile = isDevInst
-    ? { ...DEV_ACCOUNTS.instructor, id: user.id }
+    ? { ...DEV_ACCOUNTS.instructor, id: user.uid }
     : isDevDiver
-      ? { ...DEV_ACCOUNTS.diver, id: user.id }
+      ? { ...DEV_ACCOUNTS.diver, id: user.uid }
       : {
-          id: user.id,
-          email: user.email ?? email,
-          displayName: (user.user_metadata?.display_name as string | undefined) ?? email.split('@')[0],
-          handle: `@${(email.split('@')[0] ?? 'diver').replace(/[^a-z0-9_]/gi, '_').toLowerCase().slice(0, 18)}`,
-          role: 'diver',
+          id: user.uid,
+          email,
+          displayName: user.displayName || fallbackDisplayName || email.split('@')[0] || 'Diver',
+          handle: `@${(email.split('@')[0] || 'diver').replace(/[^a-z0-9_]/gi, '_').toLowerCase().slice(0, 18)}`,
+          avatarUrl: user.photoURL ?? undefined,
+          role: requestedInstructor ? 'instructor' : 'diver',
           preferredMode: 'scuba',
           agency: 'PADI',
-          level: 'Open Water',
-          isInstructor: false,
+          level: requestedInstructor ? 'Instructor' : 'Open Water',
+          isInstructor: requestedInstructor,
           instructorVerified: false,
           xp: 100,
           levelNum: 1,
@@ -92,9 +120,34 @@ export async function signInWithEmailPassword(
           tanks: 5,
         };
 
-  const session: ActiveSession = { kind: 'supabase', profile: baseProfile };
-  saveStoredSession(session);
-  return { session };
+  if (firestoreDb) {
+    void setDoc(
+      doc(firestoreDb, 'users', user.uid),
+      { ...baseProfile, createdAtMs: Date.now(), updatedAtMs: Date.now() },
+      { merge: true },
+    ).catch(() => {});
+  }
+
+  return baseProfile;
+}
+
+export async function signInWithEmailPassword(
+  email: string,
+  password: string,
+): Promise<{ session?: ActiveSession; error?: string }> {
+  if (!firebaseAuth) {
+    return { error: 'Firebase 환경변수(.env.local)가 아직 설정되지 않았습니다. 위 개발·체험용 즉시 로그인을 이용해 주세요.' };
+  }
+  try {
+    const cred = await signInWithEmailAndPassword(firebaseAuth, email, password);
+    const profile = await buildOrLoadFirestoreProfile(cred.user);
+    const session: ActiveSession = { kind: 'firebase', profile };
+    saveStoredSession(session);
+    return { session };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '로그인에 실패했습니다.';
+    return { error: msg };
+  }
 }
 
 export async function signUpWithEmailPassword(
@@ -102,48 +155,83 @@ export async function signUpWithEmailPassword(
   password: string,
   displayName: string,
   isInstructor: boolean,
-): Promise<{ message?: string; error?: string }> {
-  if (!supabase) {
-    return { error: 'Supabase가 연결되지 않아 회원가입을 진행할 수 없습니다.' };
+): Promise<{ session?: ActiveSession; message?: string; error?: string }> {
+  if (!firebaseAuth) {
+    return { error: 'Firebase가 연결되지 않아 회원가입을 진행할 수 없습니다.' };
   }
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { display_name: displayName || email.split('@')[0], requested_instructor: isInstructor },
-    },
-  });
-  if (error) return { error: error.message };
-  return { message: '인증 메일을 보냈습니다. 메일함에서 확인 링크를 눌러 완료해 주세요!' };
+  try {
+    const cred = await createUserWithEmailAndPassword(firebaseAuth, email, password);
+    if (displayName) {
+      await updateProfile(cred.user, { displayName }).catch(() => {});
+    }
+    const profile = await buildOrLoadFirestoreProfile(cred.user, displayName, isInstructor);
+    const session: ActiveSession = { kind: 'firebase', profile };
+    saveStoredSession(session);
+    return { session, message: 'Firebase 회원가입이 완료되어 바로 로그인했어요!' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '회원가입에 실패했습니다.';
+    return { error: msg };
+  }
 }
 
 export async function sendMagicLink(email: string): Promise<{ message?: string; error?: string }> {
-  if (!supabase) {
-    return { error: 'Supabase가 연결되지 않아 매직링크를 보낼 수 없습니다.' };
+  if (!firebaseAuth) {
+    return { error: 'Firebase가 연결되지 않아 매직링크를 보낼 수 없습니다.' };
   }
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: window.location.origin },
-  });
-  if (error) return { error: error.message };
-  return { message: `${email}로 로그인 매직링크를 보냈어요!` };
+  try {
+    await sendSignInLinkToEmail(firebaseAuth, email, {
+      url: window.location.origin,
+      handleCodeInApp: true,
+    });
+    try {
+      localStorage.setItem(MAGIC_EMAIL_KEY, email);
+    } catch {}
+    return { message: `${email}로 Firebase 로그인 매직링크를 보냈어요! 메일함에서 링크를 눌러주세요.` };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '매직링크 발송에 실패했습니다.';
+    return { error: msg };
+  }
 }
 
-export async function signInWithOAuthProvider(provider: 'google' | 'apple'): Promise<{ error?: string }> {
-  if (!supabase) {
-    return { error: 'Supabase가 연결되지 않았습니다. 개발용 계정을 선택하거나 .env.local을 설정해 주세요.' };
+export async function completeMagicLinkSignInIfPresent(): Promise<ActiveSession | null> {
+  if (!firebaseAuth || typeof window === 'undefined') return null;
+  if (!isSignInWithEmailLink(firebaseAuth, window.location.href)) return null;
+  const email = localStorage.getItem(MAGIC_EMAIL_KEY) || '';
+  if (!email) return null;
+  try {
+    const cred = await signInWithEmailLink(firebaseAuth, email, window.location.href);
+    localStorage.removeItem(MAGIC_EMAIL_KEY);
+    const profile = await buildOrLoadFirestoreProfile(cred.user);
+    const session: ActiveSession = { kind: 'firebase', profile };
+    saveStoredSession(session);
+    return session;
+  } catch {
+    return null;
   }
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider,
-    options: { redirectTo: window.location.origin },
-  });
-  if (error) return { error: error.message };
-  return {};
+}
+
+export async function signInWithOAuthProvider(
+  provider: 'google' | 'apple',
+): Promise<{ session?: ActiveSession; error?: string }> {
+  if (!firebaseAuth) {
+    return { error: 'Firebase가 연결되지 않았습니다. 개발용 계정을 선택하거나 .env.local에 Firebase 설정을 넣어주세요.' };
+  }
+  try {
+    const authProvider = provider === 'google' ? new GoogleAuthProvider() : new OAuthProvider('apple.com');
+    const cred = await signInWithPopup(firebaseAuth, authProvider);
+    const profile = await buildOrLoadFirestoreProfile(cred.user);
+    const session: ActiveSession = { kind: 'firebase', profile };
+    saveStoredSession(session);
+    return { session };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '소셜 로그인에 실패했습니다.';
+    return { error: msg };
+  }
 }
 
 export async function signOutAll(): Promise<void> {
   saveStoredSession(null);
-  if (supabase) {
-    await supabase.auth.signOut().catch(() => {});
+  if (firebaseAuth) {
+    await signOut(firebaseAuth).catch(() => {});
   }
 }

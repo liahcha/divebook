@@ -51,11 +51,12 @@ import {
 } from './lib/auth';
 import {
   ensureDevSeedLoaded,
-  flushSyncQueueToSupabase,
+  flushSyncQueueToFirebase,
   localDb,
+  pullFromFirebaseToLocal,
 } from './lib/db-local';
 import type { ImportedComputerDive } from './lib/dive-computer';
-import { isSupabaseConfigured } from './lib/supabase';
+import { isFirebaseConfigured } from './lib/firebase';
 import { loadUserDiveSettings, saveUserDiveSettings } from './lib/user-settings';
 
 type TabKey =
@@ -203,7 +204,12 @@ export function App() {
     setMode(session.profile.preferredMode);
     setSettings(loadUserDiveSettings(session.profile.id));
     setSelectedDiveId(null);
-    void refreshLocal(session.profile.id);
+    void (async () => {
+      if (session.kind === 'firebase' && isFirebaseConfigured && online) {
+        await pullFromFirebaseToLocal(session.profile.id);
+      }
+      await refreshLocal(session.profile.id);
+    })();
   }, [session?.profile.id]);
 
   useEffect(() => {
@@ -327,8 +333,8 @@ export function App() {
       `${t('log.saved')} (${elapsedSec}초 · #${nextNum})`,
     );
 
-    if (online && isSupabaseConfigured && session.kind === 'supabase') {
-      await flushSyncQueueToSupabase(session.profile.id);
+    if (online && isFirebaseConfigured && session.kind === 'firebase') {
+      await flushSyncQueueToFirebase(session.profile.id);
     }
 
     await refreshLocal(session.profile.id);
@@ -628,9 +634,9 @@ export function App() {
             <button
               style={{ border: 'none', background: '#FFB02E', color: '#372F26', borderRadius: 8, padding: '4px 8px', fontWeight: 800, cursor: 'pointer' }}
               onClick={async () => {
-                const res = await flushSyncQueueToSupabase(profile.id);
+                const res = await flushSyncQueueToFirebase(profile.id);
                 await refreshLocal(profile.id);
-                showToast(res.synced > 0 ? `${res.synced}건 동기화 완료` : '로컬 오프라인 저장 상태 (Supabase 계정 로그인 시 동기화)');
+                showToast(res.synced > 0 ? `${res.synced}건 Firebase 동기화 완료` : '로컬 오프라인 저장 상태 (Firebase 계정 로그인 시 자동 동기화)');
               }}
             >
               동기화

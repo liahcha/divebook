@@ -12,7 +12,7 @@ import { AppIcon } from '../../components/AppIcon';
 import { BubuSvg } from '../../components/BubuSvg';
 import { DIVE_COMPUTER_PRESETS, pairDiveComputer, parseDiveComputerFile, type ImportedComputerDive } from '../../lib/dive-computer';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
-import { isSupabaseConfigured } from '../../lib/supabase';
+import { isFirebaseConfigured } from '../../lib/firebase';
 
 interface SettingsScreenProps {
   profile: DevAccountProfile;
@@ -172,7 +172,7 @@ export function SettingsScreen({
             <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               <span className="pill">{profDraft.agency} · {profDraft.level}</span>
               <span className="pill" style={{ background: '#F3FAFC', color: 'var(--c-text-sub)' }}>
-                {isSupabaseConfigured ? 'Google/Email 연동 가능' : '로컬 오프라인 계정'}
+                {isFirebaseConfigured ? 'Firebase 클라우드 연동' : '로컬 오프라인 계정'}
               </span>
             </div>
           </div>

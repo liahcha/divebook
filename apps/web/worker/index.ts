@@ -2,8 +2,7 @@ import { validateStampIssue, type StampValidationContext } from '@divebook/domai
 
 interface Env {
   ASSETS: Fetcher;
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
+  FIREBASE_PROJECT_ID?: string;
   GOOGLE_PLACES_API_KEY?: string;
 }
 
@@ -38,7 +37,8 @@ export default {
       return json({
         status: 'ok',
         runtime: 'cloudflare-workers',
-        supabaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
+        dbProvider: 'firebase-firestore',
+        firebaseConfigured: Boolean(env.FIREBASE_PROJECT_ID),
         googlePlacesConfigured: Boolean(env.GOOGLE_PLACES_API_KEY),
       });
     }
@@ -62,7 +62,7 @@ export default {
       return json({
         ok: true,
         fraudScore: result.fraudScore,
-        persistedToSupabase: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
+        persistedToFirestore: Boolean(env.FIREBASE_PROJECT_ID),
       });
     }
 
