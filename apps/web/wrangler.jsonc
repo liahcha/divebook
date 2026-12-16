@@ -9,5 +9,8 @@
   },
   "observability": {
     "enabled": true
+  },
+  "vars": {
+    "FIREBASE_PROJECT_ID": "divebook-83f3a"
   }
 }
