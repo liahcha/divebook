@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import {
+  DIVE_AGENCIES_BY_TRACK,
   WORLD_LANGUAGES,
   type DevAccountProfile,
   type DiveComputerBrand,
+  type DiverLicense,
+  type DiverTrack,
   type EntryType,
   type GasMixType,
   type UserDiveSettings,
@@ -54,6 +57,10 @@ export function SettingsScreen({
   onToast,
 }: SettingsScreenProps) {
   const [profDraft, setProfDraft] = useState<DevAccountProfile>(() => ({ ...profile }));
+  const [newLicTrack, setNewLicTrack] = useState<DiverTrack>('technical');
+  const [newLicAgency, setNewLicAgency] = useState<string>('TDI');
+  const [newLicLevel, setNewLicLevel] = useState<string>('Advanced Nitrox & Deco');
+  const [newLicCert, setNewLicCert] = useState<string>('');
   const [draft, setDraft] = useState<UserDiveSettings>(() => structuredClone(settings));
   const [selectedBrand, setSelectedBrand] = useState<Exclude<DiveComputerBrand, 'none'>>(
     settings.computer.brand === 'none' ? 'perdix' : settings.computer.brand,
@@ -241,6 +248,112 @@ export function SettingsScreen({
               {label}
             </button>
           ))}
+        </div>
+
+        {/* 다중 트랙 라이선스 관리 (레크레이셔널 · 테크니컬 · 프리다이빙 · 강사/단체 구분) */}
+        <div style={{ background: '#F4F9FB', borderRadius: 14, padding: 10, marginBottom: 12, border: '1px solid var(--c-border)' }}>
+          <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
+            보유 자격증 목록 (레크 · 테크 · 프리 · 강사 다중 등록)
+          </div>
+          {(profDraft.licenses ?? []).length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 8 }}>
+              {(profDraft.licenses ?? []).map((lic: DiverLicense) => (
+                <div key={lic.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff', borderRadius: 10, padding: '6px 9px', border: '1px solid var(--c-border)', fontSize: 12 }}>
+                  <div>
+                    <strong style={{ color: lic.track === 'technical' ? '#2A4A72' : lic.track === 'freedive' ? '#5B35AD' : '#0D9E88' }}>
+                      [{DIVE_AGENCIES_BY_TRACK[lic.track].labelKo}]
+                    </strong>{' '}
+                    <strong>{lic.agency}</strong> {lic.level}
+                    {lic.certNumber && <span style={{ fontSize: 10, color: 'var(--c-text-sub)' }}> ({lic.certNumber})</span>}
+                  </div>
+                  <button
+                    type="button"
+                    style={{ border: 'none', background: 'none', color: '#E05A63', fontWeight: 800, cursor: 'pointer' }}
+                    onClick={() =>
+                      setProfDraft({
+                        ...profDraft,
+                        licenses: (profDraft.licenses ?? []).filter((x) => x.id !== lic.id),
+                      })
+                    }
+                  >
+                    삭제
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
+            <select
+              className="input-box"
+              style={{ minHeight: 38, fontSize: 12, padding: '0 8px' }}
+              value={newLicTrack}
+              onChange={(e) => {
+                const tr = e.target.value as DiverTrack;
+                setNewLicTrack(tr);
+                setNewLicAgency(DIVE_AGENCIES_BY_TRACK[tr].agencies[0]);
+                setNewLicLevel(DIVE_AGENCIES_BY_TRACK[tr].levels[0]);
+              }}
+            >
+              <option value="recreational">레크레이셔널 스쿠버</option>
+              <option value="technical">테크니컬 다이빙</option>
+              <option value="freedive">프리다이빙</option>
+            </select>
+            <select
+              className="input-box"
+              style={{ minHeight: 38, fontSize: 12, padding: '0 8px' }}
+              value={newLicAgency}
+              onChange={(e) => setNewLicAgency(e.target.value)}
+            >
+              {DIVE_AGENCIES_BY_TRACK[newLicTrack].agencies.map((ag) => (
+                <option key={ag} value={ag}>{ag}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 6, marginBottom: 6 }}>
+            <select
+              className="input-box"
+              style={{ minHeight: 38, fontSize: 12, padding: '0 8px' }}
+              value={newLicLevel}
+              onChange={(e) => setNewLicLevel(e.target.value)}
+            >
+              {DIVE_AGENCIES_BY_TRACK[newLicTrack].levels.map((lv) => (
+                <option key={lv} value={lv}>{lv}</option>
+              ))}
+            </select>
+            <input
+              className="input-box"
+              style={{ minHeight: 38, fontSize: 12, padding: '0 8px' }}
+              placeholder="자격번호"
+              value={newLicCert}
+              onChange={(e) => setNewLicCert(e.target.value)}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-white btn-sm"
+            style={{ width: '100%', minHeight: 36, fontSize: 12 }}
+            onClick={() => {
+              const next: DiverLicense = {
+                id: `lic-${Date.now().toString(36)}`,
+                track: newLicTrack,
+                agency: newLicAgency,
+                level: newLicLevel,
+                certNumber: newLicCert.trim() || undefined,
+                isInstructorLevel: newLicLevel.toLowerCase().includes('instructor') || newLicLevel.includes('Director'),
+              };
+              const list = [...(profDraft.licenses ?? []), next];
+              setProfDraft({
+                ...profDraft,
+                licenses: list,
+                agency: Array.from(new Set(list.map((l) => l.agency))).join(' / '),
+              });
+              setNewLicCert('');
+              onToast(`${newLicAgency} ${newLicLevel} 자격증을 추가했어요!`);
+            }}
+          >
+            + 보유 자격증 추가
+          </button>
         </div>
 
         <button

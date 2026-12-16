@@ -42,13 +42,28 @@ export type BadgeIconKey =
   | 'camera'
   | 'eco'
   | 'quiz'
-  | 'boat';
+  | 'boat'
+  | 'map_pin'
+  | 'peer_check'
+  | 'tech_twin'
+  | 'm01'
+  | 'm02'
+  | 'm03'
+  | 'm04'
+  | 'm05'
+  | 'm06'
+  | 'm07'
+  | 'm08'
+  | 'm09'
+  | 'm10'
+  | 'm11'
+  | 'm12';
 
 export type BadgeTier = 'standard' | 'monthly' | 'yearly' | 'limited';
 
 export interface BadgeDef {
   code: string;
-  cat: 'count' | 'species' | 'media' | 'social' | 'stamp' | 'eco' | 'travel' | 'quiz' | 'monthly' | 'yearly' | 'limited';
+  cat: 'count' | 'species' | 'media' | 'social' | 'stamp' | 'eco' | 'travel' | 'quiz' | 'community' | 'monthly' | 'yearly' | 'limited';
   tier: BadgeTier;
   periodLabel?: string;
   endsLabel?: string;
@@ -91,7 +106,7 @@ export const BADGES_CATALOG: BadgeDef[] = [
     cat: 'limited',
     tier: 'limited',
     periodLabel: '2026.12 한정',
-    endsLabel: 'D-17',
+    endsLabel: 'D-15',
     icon: '🐠',
     iconKey: 'manta',
     accent: '#7B4FD6',
@@ -105,7 +120,7 @@ export const BADGES_CATALOG: BadgeDef[] = [
     cat: 'limited',
     tier: 'limited',
     periodLabel: '2026.12 한정',
-    endsLabel: 'D-17',
+    endsLabel: 'D-15',
     icon: '🧹',
     iconKey: 'eco',
     accent: '#14C7AB',
@@ -119,7 +134,7 @@ export const BADGES_CATALOG: BadgeDef[] = [
     cat: 'limited',
     tier: 'limited',
     periodLabel: '2026.12 한정',
-    endsLabel: 'D-17',
+    endsLabel: 'D-15',
     icon: '📷',
     iconKey: 'camera',
     accent: '#C94F3D',
@@ -129,59 +144,19 @@ export const BADGES_CATALOG: BadgeDef[] = [
     rule: { all: [{ metric: 'photo_count', op: '>=', value: 2 }] },
   },
 
-  // ---- MONTHLY BADGES ----
-  {
-    code: 'month_2026_12',
-    cat: 'monthly',
-    tier: 'monthly',
-    periodLabel: '2026.12',
-    icon: '🌊',
-    iconKey: 'wave',
-    accent: '#1E8A94',
-    name: '2026.12 월간 다이버',
-    desc: '2026년 12월의 바다 기억을 남겼어요',
-    xp: 100,
-    rule: { all: [{ metric: 'dive_count', op: '>=', value: 1 }] },
-  },
-  {
-    code: 'month_2026_10',
-    cat: 'monthly',
-    tier: 'monthly',
-    periodLabel: '2026.10',
-    icon: '🪸',
-    iconKey: 'coral',
-    accent: '#C2621F',
-    name: '2026.10 가을 바다',
-    desc: '2026년 10월 가을 연산호 시즌 기록',
-    xp: 100,
-    rule: { all: [{ metric: 'dive_count', op: '>=', value: 10 }] },
-  },
-  {
-    code: 'month_2026_08',
-    cat: 'monthly',
-    tier: 'monthly',
-    periodLabel: '2026.08',
-    icon: '🐢',
-    iconKey: 'turtle',
-    accent: '#3FAE7E',
-    name: '2026.08 여름 블루',
-    desc: '2026년 8월 한여름 바다 탐험 완료',
-    xp: 100,
-    rule: { all: [{ metric: 'dive_count', op: '>=', value: 20 }] },
-  },
-  {
-    code: 'month_2026_05',
-    cat: 'monthly',
-    tier: 'monthly',
-    periodLabel: '2026.05',
-    icon: '🚤',
-    iconKey: 'boat',
-    accent: '#2A4A72',
-    name: '2026.05 스프링 투어',
-    desc: '2026년 5월 리브어보드·투어 기록',
-    xp: 100,
-    rule: { all: [{ metric: 'trip_count', op: '>=', value: 2 }] },
-  },
+  // ---- 12 MONTHLY SEASONAL CALENDAR BADGES (Distinct Monthly Artwork!) ----
+  { code: 'month_2026_01', cat: 'monthly', tier: 'monthly', periodLabel: '2026.01', icon: '❄️', iconKey: 'm01', accent: '#4A9FC4', name: '1월 겨울 시야', desc: '1월의 맑은 겨울 바다 기록', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 1 }] } },
+  { code: 'month_2026_02', cat: 'monthly', tier: 'monthly', periodLabel: '2026.02', icon: '🐋', iconKey: 'm02', accent: '#2A4A72', name: '2월 혹등고래', desc: '2월 겨울 고래 시즌 기록', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 5 }] } },
+  { code: 'month_2026_03', cat: 'monthly', tier: 'monthly', periodLabel: '2026.03', icon: '🌱', iconKey: 'm03', accent: '#2F6B4A', name: '3월 봄 조류', desc: '3월 새봄 첫 다이빙 기록', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 10 }] } },
+  { code: 'month_2026_04', cat: 'monthly', tier: 'monthly', periodLabel: '2026.04', icon: '🌸', iconKey: 'm04', accent: '#E05A63', name: '4월 산호 개화', desc: '4월 봄 바다 산호 시즌 기록', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 12 }] } },
+  { code: 'month_2026_05', cat: 'monthly', tier: 'monthly', periodLabel: '2026.05', icon: '🚤', iconKey: 'm05', accent: '#1E8A94', name: '5월 스프링 투어', desc: '5월 보트·리브어보드 투어 기록', xp: 100, rule: { all: [{ metric: 'trip_count', op: '>=', value: 2 }] } },
+  { code: 'month_2026_06', cat: 'monthly', tier: 'monthly', periodLabel: '2026.06', icon: '☀️', iconKey: 'm06', accent: '#FFB02E', name: '6월 블루홀', desc: '6월 초여름 빛내림 다이빙', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 15 }] } },
+  { code: 'month_2026_07', cat: 'monthly', tier: 'monthly', periodLabel: '2026.07', icon: '🏝️', iconKey: 'm07', accent: '#14C7AB', name: '7월 열대 리프', desc: '7월 한여름 열대 산호초 기록', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 18 }] } },
+  { code: 'month_2026_08', cat: 'monthly', tier: 'monthly', periodLabel: '2026.08', icon: '🐢', iconKey: 'm08', accent: '#3FAE7E', name: '8월 썸머 블루', desc: '8월 바다거북 여름 탐험', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 20 }] } },
+  { code: 'month_2026_09', cat: 'monthly', tier: 'monthly', periodLabel: '2026.09', icon: '🌊', iconKey: 'm09', accent: '#4A6FA5', name: '9월 드리프트', desc: '9월 가을 조류 시즌 기록', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 22 }] } },
+  { code: 'month_2026_10', cat: 'monthly', tier: 'monthly', periodLabel: '2026.10', icon: '🪸', iconKey: 'm10', accent: '#C2621F', name: '10월 가을 연산호', desc: '10월 제주·열대 연산호 시즌', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 24 }] } },
+  { code: 'month_2026_11', cat: 'monthly', tier: 'monthly', periodLabel: '2026.11', icon: '✨', iconKey: 'm11', accent: '#5B4A8F', name: '11월 나이트 다이브', desc: '11월 야간 플랑크톤 다이빙', xp: 100, rule: { all: [{ metric: 'dive_count', op: '>=', value: 26 }] } },
+  { code: 'month_2026_12', cat: 'monthly', tier: 'monthly', periodLabel: '2026.12', icon: '⭐', iconKey: 'm12', accent: '#D98E1B', name: '12월 연말 바다', desc: '2026년 12월의 바다 기억', xp: 120, rule: { all: [{ metric: 'dive_count', op: '>=', value: 1 }] } },
 
   // ---- YEARLY ARCHIVE BADGES ----
   {
@@ -210,6 +185,12 @@ export const BADGES_CATALOG: BadgeDef[] = [
     xp: 300,
     rule: { all: [{ metric: 'distinct_species', op: '>=', value: 6 }] },
   },
+
+  // ---- COMMUNITY CONTRIBUTOR & PEER VERIFIER BADGES (High Reward!) ----
+  { code: 'contrib_site_map', cat: 'community', tier: 'standard', icon: '🗺️', iconKey: 'map_pin', accent: '#14C7AB', name: '지형도 개척자', desc: '다이브 사이트 수중 지형도를 커뮤니티에 기여했어요', xp: 200, rule: { all: [{ metric: 'site_count', op: '>=', value: 1 }] } },
+  { code: 'contrib_species_photo', cat: 'community', tier: 'standard', icon: '📸', iconKey: 'camera', accent: '#C94F3D', name: '수중 도감 작가', desc: '해양생물 도감에 직접 촬영한 실사 사진을 기여했어요', xp: 200, rule: { all: [{ metric: 'photo_count', op: '>=', value: 1 }] } },
+  { code: 'peer_verifier', cat: 'community', tier: 'standard', icon: '✅', iconKey: 'peer_check', accent: '#7B4FD6', name: '바다 검수관', desc: '다른 다이버의 지형도·생물 사진을 검증/승인했어요', xp: 180, rule: { all: [{ metric: 'dive_count', op: '>=', value: 1 }] } },
+  { code: 'tech_explorer', cat: 'count', tier: 'standard', icon: '⚙️', iconKey: 'tech_twin', accent: '#2A4A72', name: '테크니컬 다이버', desc: '트윈/사이드마운트·멀티가스 테크니컬 로그 기록', xp: 180, rule: { all: [{ metric: 'dive_count', op: '>=', value: 1 }] } },
 
   // ---- CORE LIFETIME BADGES ----
   { code: 'first_dive', cat: 'count', tier: 'standard', icon: '🌊', iconKey: 'wave', accent: '#14C7AB', name: '첫 다이브', desc: '바다에 첫 기록을 남겼어요', xp: 50, rule: { all: [{ metric: 'dive_count', op: '>=', value: 1 }] } },

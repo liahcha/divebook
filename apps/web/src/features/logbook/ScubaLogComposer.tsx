@@ -10,13 +10,19 @@ import {
   translateUi,
   WORLD_DIVE_REGIONS,
   type BuddyTag,
+  type BuoyancyFeel,
   type DiveMode,
   type DiveRecord,
   type EntryType,
+  type EqualizationType,
+  type FreediveDiscipline,
   type GasMixType,
+  type TechConfigType,
   type UserDiveSettings,
+  type WaterType,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
+import { BubuSvg } from '../../components/BubuSvg';
 import { SpeciesIcon } from '../../components/SpeciesIcon';
 import { fetchLatestDiveFromComputer, type ImportedComputerDive } from '../../lib/dive-computer';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
@@ -65,6 +71,7 @@ export function ScubaLogComposer({
 }: ScubaLogComposerProps) {
   const [startedAt] = useState(() => Date.now());
   const ui = (k: string) => translateUi(locale, k);
+  const [activeMode, setActiveMode] = useState<DiveMode>(mode);
 
   const tourOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -102,6 +109,29 @@ export function ScubaLogComposer({
   const [o2Pct, setO2Pct] = useState<number>(initialPrevDive?.o2Pct ?? settings.defaults.o2Pct);
   const [entryType, setEntryType] = useState<EntryType>(initialPrevDive?.entryType ?? settings.defaults.entryType);
   const [currentLevel, setCurrentLevel] = useState<'calm' | 'moderate' | 'strong'>(initialPrevDive?.currentLevel ?? 'moderate');
+  const [surfaceIntervalMin, setSurfaceIntervalMin] = useState<string>(String(initialPrevDive?.surfaceIntervalMin ?? 65));
+  const [waterType, setWaterType] = useState<WaterType>(initialPrevDive?.waterType ?? 'salt');
+  const [buoyancyFeel, setBuoyancyFeel] = useState<BuoyancyFeel>(initialPrevDive?.buoyancyFeel ?? 'neutral');
+  const [diveCenterName, setDiveCenterName] = useState<string>(initialPrevDive?.diveCenterName ?? '');
+  // Technical Diving specialized state
+  const [techConfig, setTechConfig] = useState<TechConfigType>(initialPrevDive?.techConfig ?? 'backmount_twin');
+  const [techDiveType, setTechDiveType] = useState<'deco' | 'cave' | 'wreck' | 'deep'>(initialPrevDive?.techDiveType ?? 'deco');
+  const [bottomGas, setBottomGas] = useState<string>(initialPrevDive?.bottomGas ?? 'Trimix 21/35');
+  const [hePct, setHePct] = useState<string>(String(initialPrevDive?.hePct ?? 35));
+  const [decoGas, setDecoGas] = useState<string>(initialPrevDive?.decoGas ?? 'EAN50 + O₂ 100%');
+  const [ttsMin, setTtsMin] = useState<string>(String(initialPrevDive?.ttsMin ?? 18));
+  const [gfSetting, setGfSetting] = useState<string>(initialPrevDive?.gfSetting ?? '30/75');
+  const [ccrSetpoint, setCcrSetpoint] = useState<string>(String(initialPrevDive?.ccrSetpoint ?? 1.3));
+  const [cnsPct, setCnsPct] = useState<string>(String(initialPrevDive?.cnsPct ?? 24));
+  // Freediving specialized state
+  const [fdDiscipline, setFdDiscipline] = useState<FreediveDiscipline>(initialPrevDive?.freediveDiscipline ?? 'CWT');
+  const [fdDrops, setFdDrops] = useState<string>(String(initialPrevDive?.freediveDrops ?? 8));
+  const [fdEqualization, setFdEqualization] = useState<EqualizationType>(initialPrevDive?.equalization ?? 'frenzel');
+  const [fdNeckWeight, setFdNeckWeight] = useState<string>(String(initialPrevDive?.neckWeightKg ?? 1.5));
+  const [fdContraction, setFdContraction] = useState<string>(initialPrevDive?.contractionNote ?? '');
+  const [fdRecoveryOk, setFdRecoveryOk] = useState<boolean>(true);
+  const [fdBuddyPresent, setFdBuddyPresent] = useState<boolean>(true);
+  const [fdSafetyBuddy, setFdSafetyBuddy] = useState<string>('');
   const [source, setSource] = useState<'manual' | 'computer'>('manual');
   const [computerModel, setComputerModel] = useState<string | undefined>(undefined);
 
@@ -286,7 +316,7 @@ export function ScubaLogComposer({
 
       await onSaveDive(
         {
-          mode,
+          mode: activeMode,
           tourId: finalTourId,
           tourName: finalTourName,
           site: finalSite,
@@ -304,16 +334,29 @@ export function ScubaLogComposer({
           durationMin: finalDur,
           tempC: Number(tempC) || 25,
           visM: Number(visM) || 15,
-          startBar: mode === 'scuba' ? Number(startBar) || 200 : undefined,
-          endBar: mode === 'scuba' ? Number(endBar) || 50 : undefined,
+          surfaceIntervalMin: Number(surfaceIntervalMin) || undefined,
+          waterType,
+          buoyancyFeel,
+          diveCenterName: diveCenterName.trim() || undefined,
+          startBar: activeMode !== 'freedive' ? Number(startBar) || 200 : undefined,
+          endBar: activeMode !== 'freedive' ? Number(endBar) || 50 : undefined,
           suit,
           weightKg: Number(weightKg) || 4,
-          tank: mode === 'scuba' ? tank : undefined,
-          gasMix: mode === 'scuba' ? gasMix : undefined,
-          o2Pct: mode === 'scuba' ? o2Pct : undefined,
+          tank: activeMode !== 'freedive' ? tank : undefined,
+          gasMix: activeMode === 'technical' ? 'TRIMIX' : activeMode === 'scuba' ? gasMix : undefined,
+          o2Pct: activeMode !== 'freedive' ? o2Pct : undefined,
           entryType,
-          safetyStop: mode === 'scuba' ? safetyStop : undefined,
+          safetyStop: activeMode !== 'freedive' ? safetyStop : undefined,
           currentLevel,
+          techConfig: activeMode === 'technical' ? techConfig : undefined,
+          techDiveType: activeMode === 'technical' ? techDiveType : undefined,
+          bottomGas: activeMode === 'technical' ? bottomGas : undefined,
+          hePct: activeMode === 'technical' ? Number(hePct) || 0 : undefined,
+          decoGas: activeMode === 'technical' ? decoGas : undefined,
+          ttsMin: activeMode === 'technical' ? Number(ttsMin) || 0 : undefined,
+          gfSetting: activeMode === 'technical' ? gfSetting : undefined,
+          ccrSetpoint: activeMode === 'technical' && techConfig === 'ccr' ? Number(ccrSetpoint) || 1.3 : undefined,
+          cnsPct: activeMode === 'technical' ? Number(cnsPct) || 0 : undefined,
           computerModel,
           story: [note1 || `${finalSite}에서 남긴 다이빙 로그`, note2, note3],
           moods: moods.length ? moods : ['평온'],
@@ -325,9 +368,15 @@ export function ScubaLogComposer({
           source,
           stampIds: [],
           buddies: linkedBuddies,
-          freediveDiscipline: mode === 'freedive' ? 'CWT' : undefined,
-          freediveValue: mode === 'freedive' ? -(Number(depthM) || 20) : undefined,
-          buddyPresent: true,
+          freediveDiscipline: activeMode === 'freedive' ? fdDiscipline : undefined,
+          freediveValue: activeMode === 'freedive' ? (fdDiscipline === 'STA' || fdDiscipline === 'DYN' || fdDiscipline === 'DYNB' || fdDiscipline === 'DNF' ? finalDepth : -finalDepth) : undefined,
+          freediveDrops: activeMode === 'freedive' ? Number(fdDrops) || 1 : undefined,
+          equalization: activeMode === 'freedive' ? fdEqualization : undefined,
+          neckWeightKg: activeMode === 'freedive' ? Number(fdNeckWeight) || 0 : undefined,
+          contractionNote: activeMode === 'freedive' ? fdContraction || undefined : undefined,
+          recoveryOk: activeMode === 'freedive' ? fdRecoveryOk : undefined,
+          safetyBuddyName: activeMode === 'freedive' ? fdSafetyBuddy || undefined : undefined,
+          buddyPresent: activeMode === 'freedive' ? fdBuddyPresent : true,
         },
         elapsedSec,
       );
@@ -342,10 +391,49 @@ export function ScubaLogComposer({
         <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onCancel}>
           <AppIcon name="back" size={15} /> 취소
         </button>
-        <strong style={{ fontSize: 16 }}>새 다이브 로그 ({mode === 'freedive' ? '프리' : '스쿠버'})</strong>
+        <strong style={{ fontSize: 16 }}>새 다이브 로그</strong>
         <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onOpenSettings}>
           <AppIcon name="settings" size={15} />
         </button>
+      </div>
+
+      {/* Friendly Bubu Guide + 3-Track Mode Switcher (Recreational / Technical / Freediving) */}
+      <div className="card card-mint" style={{ padding: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <BubuSvg stage={3} expression="happy" size={50} />
+          <div style={{ background: '#FFFFFF', borderRadius: '14px 14px 14px 4px', padding: '7px 11px', fontSize: 12, fontWeight: 700, flex: 1, border: '1px solid var(--c-border)' }}>
+            {activeMode === 'technical'
+              ? '테크니컬 다이브네요! 트윈·CCR·트라이믹스·감압 기록까지 깔끔하게 남겨봐요.'
+              : activeMode === 'freedive'
+                ? '프리다이빙 세션! 종목·이퀄라이징·세이프티 버디를 편하게 기록해요.'
+                : '오늘 바다 어땠나요? 기본값 프리필로 45초 안에 가볍게 기록해봐요!'}
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+          {([
+            ['scuba', '레크레이셔널', '#14C7AB'],
+            ['technical', '테크니컬', '#2A4A72'],
+            ['freedive', '프리다이빙', '#7B4FD6'],
+          ] as const).map(([m, lbl, col]) => (
+            <button
+              key={m}
+              type="button"
+              className="pill"
+              onClick={() => setActiveMode(m)}
+              style={{
+                justifyContent: 'center',
+                minHeight: 38,
+                cursor: 'pointer',
+                border: '1.5px solid',
+                borderColor: activeMode === m ? col : 'var(--c-border)',
+                background: activeMode === m ? col : '#FFFFFF',
+                color: activeMode === m ? '#FFFFFF' : 'var(--c-text)',
+              }}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* 1. 다이브 컴퓨터 연동 배너 */}
@@ -548,7 +636,40 @@ export function ScubaLogComposer({
           </div>
         </div>
 
-        {mode === 'scuba' && (
+        {/* 수면휴식시간(SI) · 수역 · 부력감(Buoyancy) · 다이브센터 (시중 앱 핵심 필수 항목) */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 10 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>수면휴식 SI (분)</div>
+            <input type="number" className="input-box" style={{ padding: '0 8px' }} value={surfaceIntervalMin} onChange={(e) => setSurfaceIntervalMin(e.target.value)} />
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>수역 유형</div>
+            <select className="input-box" style={{ padding: '0 6px', fontSize: 12 }} value={waterType} onChange={(e) => setWaterType(e.target.value as WaterType)}>
+              <option value="salt">바다 (해수)</option>
+              <option value="fresh">담수 (호수/풀)</option>
+              <option value="cave">동굴/세노테</option>
+              <option value="wreck">난파선</option>
+            </select>
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>부력감</div>
+            <select className="input-box" style={{ padding: '0 6px', fontSize: 12 }} value={buoyancyFeel} onChange={(e) => setBuoyancyFeel(e.target.value as BuoyancyFeel)}>
+              <option value="neutral">적정 (중성)</option>
+              <option value="light">가벼움 (웨이트+)</option>
+              <option value="heavy">무거움 (웨이트-)</option>
+            </select>
+          </div>
+        </div>
+
+        <input
+          className="input-box"
+          style={{ marginBottom: 10, fontSize: 13 }}
+          placeholder="이용 다이브 리조트 / 가이드명 (선택 — 예: Penida Blue · Daniel)"
+          value={diveCenterName}
+          onChange={(e) => setDiveCenterName(e.target.value)}
+        />
+
+        {activeMode !== 'freedive' && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700 }}>
               <input type="checkbox" checked={safetyStop} onChange={(e) => setSafetyStop(e.target.checked)} />
@@ -578,6 +699,134 @@ export function ScubaLogComposer({
           </div>
         )}
       </div>
+
+      {/* 4B. TECHNICAL DIVING SPECIALIZED MODULE (Shearwater/Subsurface standard) */}
+      {activeMode === 'technical' && (
+        <div className="card" style={{ borderColor: '#2A4A72', background: '#F4F8FC' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ fontSize: 14, color: '#2A4A72' }}>테크니컬 다이빙 전용 데이터</strong>
+            <span className="pill" style={{ background: '#2A4A72', color: '#fff' }}>TDI · GUE · XR</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#2A4A72', marginBottom: 3 }}>장비 구성</div>
+              <select className="input-box" value={techConfig} onChange={(e) => setTechConfig(e.target.value as TechConfigType)}>
+                <option value="backmount_twin">백마운트 트윈 (Double)</option>
+                <option value="sidemount">사이드마운트 (Sidemount)</option>
+                <option value="ccr">CCR 재호흡기</option>
+              </select>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#2A4A72', marginBottom: 3 }}>테크 다이브 유형</div>
+              <select className="input-box" value={techDiveType} onChange={(e) => setTechDiveType(e.target.value as 'deco' | 'cave' | 'wreck' | 'deep')}>
+                <option value="deco">감압 다이빙 (Deco)</option>
+                <option value="cave">동굴 (Cave / Cavern)</option>
+                <option value="wreck">난파선 침투 (Wreck)</option>
+                <option value="deep">딥 트라이믹스 (Deep)</option>
+              </select>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.7fr', gap: 8, marginBottom: 8 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#2A4A72', marginBottom: 3 }}>바텀 가스 (Trimix / Diluent)</div>
+              <input className="input-box" value={bottomGas} onChange={(e) => setBottomGas(e.target.value)} placeholder="예: Trimix 21/35" />
+            </div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#2A4A72', marginBottom: 3 }}>He (%)</div>
+              <input type="number" className="input-box" value={hePct} onChange={(e) => setHePct(e.target.value)} />
+            </div>
+          </div>
+          <div style={{ marginBottom: 8 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#2A4A72', marginBottom: 3 }}>감압 / 스테이지 가스</div>
+            <input className="input-box" value={decoGas} onChange={(e) => setDecoGas(e.target.value)} placeholder="예: EAN50 + O2 100%" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: techConfig === 'ccr' ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)', gap: 6 }}>
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: '#2A4A72', marginBottom: 2 }}>TTS (분)</div>
+              <input type="number" className="input-box" style={{ padding: '0 8px' }} value={ttsMin} onChange={(e) => setTtsMin(e.target.value)} />
+            </div>
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: '#2A4A72', marginBottom: 2 }}>GF (Low/Hi)</div>
+              <input className="input-box" style={{ padding: '0 8px' }} value={gfSetting} onChange={(e) => setGfSetting(e.target.value)} />
+            </div>
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: '#2A4A72', marginBottom: 2 }}>CNS (%)</div>
+              <input type="number" className="input-box" style={{ padding: '0 8px' }} value={cnsPct} onChange={(e) => setCnsPct(e.target.value)} />
+            </div>
+            {techConfig === 'ccr' && (
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 800, color: '#2A4A72', marginBottom: 2 }}>SP (PO₂)</div>
+                <input type="number" step="0.1" className="input-box" style={{ padding: '0 8px' }} value={ccrSetpoint} onChange={(e) => setCcrSetpoint(e.target.value)} />
+              </div>
+            )}
+          </div>
+          <div style={{ fontSize: 10, color: '#4A6B82', marginTop: 8 }}>
+            참고 기록용이며 감압 알고리즘 계산·다이브 플래닝을 대체하지 않습니다.
+          </div>
+        </div>
+      )}
+
+      {/* 4C. FREEDIVING SPECIALIZED MODULE (AIDA/Molchanovs/Garmin standard) */}
+      {activeMode === 'freedive' && (
+        <div className="card" style={{ borderColor: '#7B4FD6', background: '#F7F3FD' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ fontSize: 14, color: '#5B35AD' }}>프리다이빙 전용 세션 데이터</strong>
+            <span className="pill" style={{ background: '#7B4FD6', color: '#fff' }}>AIDA · Molchanovs</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#5B35AD', marginBottom: 3 }}>종목 (Discipline)</div>
+              <select className="input-box" value={fdDiscipline} onChange={(e) => setFdDiscipline(e.target.value as FreediveDiscipline)}>
+                <option value="CWT">CWT (모노핀/고정웨이트)</option>
+                <option value="CWTB">CWTB (바이핀)</option>
+                <option value="CNF">CNF (노핀)</option>
+                <option value="FIM">FIM (프리이머전)</option>
+                <option value="STA">STA (스태틱)</option>
+                <option value="DYN">DYN / DYNB (다이나믹)</option>
+                <option value="DNF">DNF (노핀 다이나믹)</option>
+              </select>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#5B35AD', marginBottom: 3 }}>이퀄라이징 방식</div>
+              <select className="input-box" value={fdEqualization} onChange={(e) => setFdEqualization(e.target.value as EqualizationType)}>
+                <option value="frenzel">Frenzel (프렌젤)</option>
+                <option value="mouthfill">Mouthfill (마우스필)</option>
+                <option value="hands_free">Hands-free (BTV)</option>
+                <option value="valsalva">Valsalva (발살바)</option>
+              </select>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#5B35AD', marginBottom: 3 }}>총 드롭 횟수 (Drops)</div>
+              <input type="number" className="input-box" value={fdDrops} onChange={(e) => setFdDrops(e.target.value)} />
+            </div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#5B35AD', marginBottom: 3 }}>넥 웨이트 (kg)</div>
+              <input type="number" step="0.5" className="input-box" value={fdNeckWeight} onChange={(e) => setFdNeckWeight(e.target.value)} />
+            </div>
+          </div>
+          <input className="input-box" style={{ marginBottom: 8, fontSize: 13 }} placeholder="컨트랙션 시작 시점 / 편안함 메모 (선택)" value={fdContraction} onChange={(e) => setFdContraction(e.target.value)} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 800 }}>
+              <input type="checkbox" checked={fdBuddyPresent} onChange={(e) => setFdBuddyPresent(e.target.checked)} />
+              세이프티 버디 동반 확인 (원업 원다운)
+            </label>
+            {fdBuddyPresent && (
+              <input className="input-box" style={{ minHeight: 38, fontSize: 12 }} placeholder="세이프티 버디 이름/핸들" value={fdSafetyBuddy} onChange={(e) => setFdSafetyBuddy(e.target.value)} />
+            )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700 }}>
+              <input type="checkbox" checked={fdRecoveryOk} onChange={(e) => setFdRecoveryOk(e.target.checked)} />
+              출수 후 회복호흡(Recovery Breathing) 정상 완료
+            </label>
+          </div>
+          {!fdBuddyPresent && (
+            <div className="card card-danger" style={{ padding: 8, margin: 0, fontSize: 11, fontWeight: 800 }}>
+              버디 없는 세션은 기록만 저장되며 랭킹·PB·뱃지에 반영되지 않습니다.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 5. 장비 & 나이트록스 */}
       <div className="card">

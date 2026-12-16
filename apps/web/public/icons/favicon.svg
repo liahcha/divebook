@@ -1,26 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
-    <radialGradient id="oceanBg" cx="50%" cy="15%" r="90%">
-      <stop offset="0%" stop-color="#33D6C0"/>
-      <stop offset="52%" stop-color="#118A9A"/>
-      <stop offset="100%" stop-color="#093247"/>
+    <radialGradient id="diveBg" cx="50%" cy="12%" r="92%">
+      <stop offset="0%" stop-color="#22D6BF"/>
+      <stop offset="50%" stop-color="#0E6E82"/>
+      <stop offset="100%" stop-color="#07293D"/>
     </radialGradient>
   </defs>
-  <rect width="128" height="128" rx="30" fill="url(#oceanBg)"/>
-  <path d="M 46 0 L 58 64 L 72 64 L 84 0 Z" fill="#FFFFFF" opacity="0.1"/>
-  <g transform="translate(8, 12)">
-    <path d="M 80 56 C 92 44 102 40 105 48 C 106 54 98 58 94 60 C 101 64 104 71 99 76 C 93 79 86 72 80 65 Z" fill="#479CC2"/>
-    <path d="M 16 58 C 16 38 32 29 54 30 C 76 31 92 43 93 58 C 93 72 76 82 52 82 C 28 82 16 73 16 58 Z" fill="#64BFE0"/>
-    <path d="M 20 65 C 33 77 70 78 86 66 C 78 80 32 82 20 65 Z" fill="#E8F9FD"/>
-    <g fill="#FFFFFF" opacity="0.9">
-      <circle cx="54" cy="39" r="2.4"/><circle cx="64" cy="43" r="3"/><circle cx="74" cy="48" r="2.6"/><circle cx="68" cy="56" r="2.2"/>
-    </g>
-    <path d="M 55 31 C 59 18 71 19 74 33 Z" fill="#479CC2"/>
-    <circle cx="35" cy="53" r="5.5" fill="#102938"/>
-    <circle cx="33.2" cy="51.2" r="2" fill="#FFFFFF"/>
-    <ellipse cx="43" cy="60" rx="5" ry="2.8" fill="#FF9DB1" opacity="0.72"/>
-    <path d="M 24 62 Q 30 66 37 62" fill="none" stroke="#102938" stroke-width="2.4" stroke-linecap="round"/>
-    <circle cx="94" cy="24" r="5" fill="#FFFFFF" opacity="0.45"/>
-    <circle cx="103" cy="34" r="3" fill="#FFFFFF" opacity="0.35"/>
-  </g>
+  <rect width="128" height="128" rx="30" fill="url(#diveBg)"/>
+  <path d="M 38 0 L 54 58 L 74 58 L 90 0 Z" fill="#FFFFFF" opacity="0.1"/>
+  <!-- Diver Mask Mark -->
+  <path d="M 22 54 C 22 42 32 38 64 38 C 96 38 106 42 106 54 L 103 70 C 101 80 90 84 78 82 L 69 72 C 66 68 62 68 59 72 L 50 82 C 38 84 27 80 25 70 Z" fill="#FFFFFF"/>
+  <path d="M 30 55 C 30 47 38 45 64 45 C 90 45 98 47 98 55 L 96 67 C 94 74 86 76 78 75 L 70 66 C 67 62 61 62 58 66 L 50 75 C 42 76 34 74 32 67 Z" fill="#7DE0EA"/>
+  <!-- Red & White Diver-Down Flag Badge -->
+  <rect x="86" y="54" width="22" height="15" rx="4" fill="#E04646" stroke="#FFFFFF" stroke-width="2.5"/>
+  <line x1="88" y1="56" x2="106" y2="67" stroke="#FFFFFF" stroke-width="3.2"/>
+  <!-- Rising Bubbles -->
+  <circle cx="96" cy="27" r="6" fill="#FFFFFF" opacity="0.45"/>
+  <circle cx="106" cy="39" r="3.6" fill="#FFFFFF" opacity="0.38"/>
+  <!-- Whale Shark Silhouette Accent -->
+  <path d="M 74 102 C 80 94 94 93 105 97 L 114 91 L 111 100 L 115 106 L 105 103 C 95 107 81 108 74 102 Z" fill="#9FDCF0" opacity="0.88"/>
 </svg>

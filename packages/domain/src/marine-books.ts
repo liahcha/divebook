@@ -25,8 +25,11 @@ export interface MarineBookSpecies {
   isHazardous?: boolean;
 }
 
+export type MarineBookAxis = 'taxonomy' | 'ocean' | 'country';
+
 export interface MarineGuideBook {
   id: string;
+  axis: MarineBookAxis;
   titleKo: string;
   titleEn: string;
   subtitleKo: string;
@@ -38,9 +41,19 @@ export interface MarineGuideBook {
   species: MarineBookSpecies[];
 }
 
+export const MARINE_REFERENCE_SOURCES = [
+  { name: 'WoRMS', desc: 'World Register of Marine Species — 전세계 공식 해양 학명 표준' },
+  { name: 'FishBase / SeaLifeBase', desc: '글로벌 어류·무척추동물 생태 및 서식지 오픈 DB' },
+  { name: 'OBIS (UNESCO) & GBIF', desc: '전세계 해역·수심별 해양생물 분포 데이터' },
+  { name: 'iNaturalist Public API', desc: '시민과학자 검증(Research Grade) CC 라이선스 실사 사진·다국어명' },
+  { name: 'Sea Slug Forum', desc: '호주 박물관 누디브랜치(갯민숭달팽이) 과별 분류 기준' },
+  { name: 'Reef Life Survey (RLS)', desc: '다이버 기반 전세계 산호초 생물 다양성 조사 프로젝트' },
+] as const;
+
 export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   {
     id: 'book-nudibranch',
+    axis: 'taxonomy',
     titleKo: '누디브랜치 · 바다민달팽이 도감',
     titleEn: 'Indo-Pacific Nudibranchs & Sea Slugs',
     subtitleKo: '종류별 갯민숭달팽이(도리드·크로모도리스·에올리드·양누디)',
@@ -78,6 +91,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-seahorse-pipefish',
+    axis: 'taxonomy',
     titleKo: '해마 · 실고기 · 프로그피쉬 도감',
     titleEn: 'Seahorses, Pipefishes & Frogfishes',
     subtitleKo: '피그미 해마, 유령실고기, 시드래곤, 위장 어류 전문 도감',
@@ -107,6 +121,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-pacific-fish',
+    axis: 'ocean',
     titleKo: '태평양 열대 리프 어류 도감',
     titleEn: 'Tropical Pacific Reef Fishes',
     subtitleKo: '엔젤·나비고기·흰동가리·놀래기·곰치·바라쿠다 핵심 어류',
@@ -140,6 +155,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-reef-creatures',
+    axis: 'taxonomy',
     titleKo: '리프 크리처 · 무척추동물 도감',
     titleEn: 'Reef Creatures & Invertebrates',
     subtitleKo: '문어·갑오징어·새우·게·편형동물·극피동물 수중 마크로',
@@ -167,7 +183,8 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-coral-triangle',
-    titleKo: '필리핀 · 코랄 트라이앵글 연산호 도감',
+    axis: 'ocean',
+    titleKo: '인도·태평양 코랄 트라이앵글 도감',
     titleEn: 'Coral Triangle & Philippines Reefs',
     subtitleKo: '연산호·부채산호·바다거북·정어리 떼·몰라몰라 생태계',
     regionTag: '필리핀 · 인도네시아 · 말레이시아',
@@ -192,7 +209,8 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-korea-east-asia',
-    titleKo: '한국 · 제주 & 동아시아 어류 도감',
+    axis: 'country',
+    titleKo: '대한민국 · 제주 & 동아시아 도감',
     titleEn: 'Korea, Jeju & East Asia Marine Life',
     subtitleKo: '제주 문섬·범섬 연산호와 한반도·일본 근해 다이버 어류',
     regionTag: '대한민국 · 일본 · 대만',
@@ -217,6 +235,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-pelagic-giants',
+    axis: 'taxonomy',
     titleKo: '대물 상어 · 가오리 · 고래 도감',
     titleEn: 'Pelagic Giants: Sharks, Rays & Whales',
     subtitleKo: '전세계 다이버 버킷리스트 대물 (만타·고래상어·상어·혹등고래)',
@@ -243,6 +262,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
   },
   {
     id: 'book-redsea-caribbean',
+    axis: 'ocean',
     titleKo: '홍해 · 인도양 & 카리브 특산 도감',
     titleEn: 'Red Sea, Indian Ocean & Caribbean',
     subtitleKo: '이집트 홍해 고유종, 카리브해·지중해·갈라파고스 특산 생물',
@@ -269,6 +289,105 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
 
 export function getAllBookSpecies(): MarineBookSpecies[] {
   return MARINE_GUIDE_BOOKS.flatMap((b) => b.species);
+}
+
+/**
+ * Generates additional Ocean & Country-specific themed Field Guide Books
+ * so divers can collect by Taxonomy/Nudibranch, by Ocean/Sea, OR by Country!
+ */
+export function getAllThemedMarineBooks(): MarineGuideBook[] {
+  const all = getAllBookSpecies();
+  const pick = (keywords: string[]) =>
+    all.filter((sp) =>
+      keywords.some(
+        (kw) =>
+          sp.regions.some((r) => r.toLowerCase().includes(kw.toLowerCase())) ||
+          sp.commonKo.toLowerCase().includes(kw.toLowerCase()),
+      ),
+    );
+
+  const extraBooks: MarineGuideBook[] = [
+    {
+      id: 'book-ocean-indian',
+      axis: 'ocean',
+      titleKo: '인도양 · 몰디브 · 시밀란 도감',
+      titleEn: 'Indian Ocean & Maldives Guide',
+      subtitleKo: '몰디브 만타·고래상어, 시밀란·오만·남아공 인도양 해양생물',
+      regionTag: '인도양 전역',
+      accent: '#1E8A94',
+      coverGradient: 'linear-gradient(135deg, #0D4B6E 0%, #1E8A94 58%, #7ED4E6 100%)',
+      coverIcon: 'whale_shark',
+      openDbTaxonId: '47273',
+      species: pick(['몰디브', '시밀란', '오만', '남아공', '인도양']),
+    },
+    {
+      id: 'book-country-indonesia',
+      axis: 'country',
+      titleKo: '인도네시아 (발리·코모도·라자암팟) 도감',
+      titleEn: 'Indonesia Diving Field Guide',
+      subtitleKo: '누사 페니다 몰라몰라·만타, 렘베 마크로, 라자암팟 워베공',
+      regionTag: '인도네시아 (ID)',
+      accent: '#C2621F',
+      coverGradient: 'linear-gradient(135deg, #7A2E3C 0%, #C2621F 60%, #FFB02E 100%)',
+      coverIcon: 'mola',
+      openDbTaxonId: '47113',
+      species: pick(['페니다', '코모도', '라자 암팟', '렘베', '발리', '인도네시아']),
+    },
+    {
+      id: 'book-country-philippines',
+      axis: 'country',
+      titleKo: '필리핀 (보홀·모알보알·아닐라오) 도감',
+      titleEn: 'Philippines Diving Field Guide',
+      subtitleKo: '아닐라오 누디, 모알보알 정어리 떼, 말라파스쿠아 환도상어',
+      regionTag: '필리핀 (PH)',
+      accent: '#14C7AB',
+      coverGradient: 'linear-gradient(135deg, #0D7A6E 0%, #14C7AB 60%, #9CEAE1 100%)',
+      coverIcon: 'turtle',
+      openDbTaxonId: '47178',
+      species: pick(['필리핀', '아닐라오', '보홀', '모알보알', '말라파스쿠아', '코론']),
+    },
+    {
+      id: 'book-country-japan-palau',
+      axis: 'country',
+      titleKo: '일본 (오키나와·이즈) & 팔라우 도감',
+      titleEn: 'Japan & Palau Pacific Guide',
+      subtitleKo: '미코모토 귀상어, 오키나와 혹등고래, 팔라우 블루코너 상어',
+      regionTag: '일본 (JP) · 팔라우 (PW)',
+      accent: '#2A4A72',
+      coverGradient: 'linear-gradient(135deg, #162B47 0%, #2A4A72 58%, #6FA8DC 100%)',
+      coverIcon: 'hammerhead',
+      openDbTaxonId: '47273',
+      species: pick(['오키나와', '일본', '미코모토', '팔라우']),
+    },
+    {
+      id: 'book-country-egypt-redsea',
+      axis: 'country',
+      titleKo: '이집트 홍해 특산 도감',
+      titleEn: 'Egypt Red Sea Endemic Guide',
+      subtitleKo: '홍해 고유 나비고기·롱기마누스·듀공·블루스파티드 레이',
+      regionTag: '이집트 홍해 (EG)',
+      accent: '#C94F3D',
+      coverGradient: 'linear-gradient(135deg, #6E1E2B 0%, #C94F3D 58%, #F4AE52 100%)',
+      coverIcon: 'shark',
+      openDbTaxonId: '47178',
+      species: pick(['홍해']),
+    },
+    {
+      id: 'book-country-mexico-americas',
+      axis: 'country',
+      titleKo: '멕시코 · 갈라파고스 · 카리브 도감',
+      titleEn: 'Mexico, Galápagos & Caribbean Guide',
+      subtitleKo: '소코로 대왕만타, 코수멜 토드피쉬, 갈라파고스 바다사자·해머헤드',
+      regionTag: '멕시코 · 에콰도르 · 카리브',
+      accent: '#5B4A8F',
+      coverGradient: 'linear-gradient(135deg, #2C1661 0%, #5B4A8F 58%, #A684F0 100%)',
+      coverIcon: 'manta',
+      openDbTaxonId: '47273',
+      species: pick(['멕시코', '코수멜', '소코로', '갈라파고스', '벨리즈', '보네르', '카리브']),
+    },
+  ];
+
+  return [...MARINE_GUIDE_BOOKS, ...extraBooks.filter((b) => b.species.length >= 3)];
 }
 
 export function isBookSpeciesEncountered(sp: Pick<MarineBookSpecies, 'scientificName' | 'commonEn' | 'commonKo'>, loggedSpeciesLower: string[]): boolean {

@@ -68,7 +68,7 @@ export function InstaFeedScreen({
   onOpenBuddyLog,
 }: InstaFeedScreenProps) {
   const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
-  const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'freedive'>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'technical' | 'freedive'>('all');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [showPhotoTagsId, setShowPhotoTagsId] = useState<string | null>(null);
@@ -102,6 +102,7 @@ export function InstaFeedScreen({
   }, [dives, countryFilter]);
 
   const scubaCount = useMemo(() => dives.filter((d) => d.mode === 'scuba').length, [dives]);
+  const techCount = useMemo(() => dives.filter((d) => d.mode === 'technical').length, [dives]);
   const fdCount = useMemo(() => dives.filter((d) => d.mode === 'freedive').length, [dives]);
   const filtered = useMemo(
     () =>
@@ -187,7 +188,8 @@ export function InstaFeedScreen({
       <div style={{ display: 'flex', gap: 6, marginBottom: 8, overflowX: 'auto' }}>
         {([
           ['all', `전체 (${dives.length})`, null],
-          ['scuba', `스쿠버 (${scubaCount})`, 'scuba'],
+          ['scuba', `레크 (${scubaCount})`, 'scuba'],
+          ['technical', `테크 (${techCount})`, 'tank'],
           ['freedive', `프리 (${fdCount})`, 'freedive'],
         ] as const).map(([k, label, icon]) => (
           <button

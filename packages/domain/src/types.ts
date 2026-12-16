@@ -1,5 +1,7 @@
 export type UserRole = 'diver' | 'instructor' | 'resort';
-export type DiveMode = 'scuba' | 'freedive';
+export type DiveMode = 'scuba' | 'technical' | 'freedive';
+export type DiverTrack = 'recreational' | 'technical' | 'freedive';
+export type SubscriptionPlan = 'free' | 'plus_monthly' | 'pro_annual';
 export type AppTheme = 'pastel' | 'paper' | 'dark';
 export type Locale = string;
 export type BubuExpression = 'idle' | 'happy' | 'celebrate' | 'sleep' | 'curious' | 'sad';
@@ -7,10 +9,43 @@ export type StampShape = 'circle' | 'square' | 'hexagon' | 'shield' | 'shell' | 
 export type StampBorder = 'solid' | 'double' | 'dashed' | 'rope' | 'bubble';
 export type StampInk = 'coral' | 'navy' | 'forest' | 'sunset' | 'aqua' | 'ink' | 'burgundy' | 'violet';
 export type StampEmblem = 'manta' | 'turtle' | 'anchor' | 'fin' | 'mask' | 'bubble' | 'shark' | 'coral';
-export type FreediveDiscipline = 'CWT' | 'FIM' | 'STA' | 'DYN';
+export type FreediveDiscipline = 'CWT' | 'CWTB' | 'CNF' | 'FIM' | 'STA' | 'DYN' | 'DYNB' | 'DNF';
 export type DiveComputerBrand = 'perdix' | 'suunto' | 'garmin' | 'none';
-export type GasMixType = 'AIR' | 'EAN32' | 'EAN36' | 'CUSTOM';
+export type GasMixType = 'AIR' | 'EAN32' | 'EAN36' | 'EAN50' | 'TRIMIX' | 'CUSTOM';
 export type EntryType = 'boat' | 'shore' | 'drift' | 'liveaboard';
+export type WaterType = 'salt' | 'fresh' | 'cave' | 'wreck';
+export type BuoyancyFeel = 'neutral' | 'light' | 'heavy';
+export type TechConfigType = 'backmount_twin' | 'sidemount' | 'ccr';
+export type EqualizationType = 'frenzel' | 'mouthfill' | 'valsalva' | 'hands_free';
+
+export interface DiverLicense {
+  id: string;
+  track: DiverTrack;
+  agency: string;
+  level: string;
+  certNumber?: string;
+  isInstructorLevel?: boolean;
+}
+
+export interface CommunityContribution {
+  id: string;
+  kind: 'site_map' | 'species_photo';
+  targetId: string;
+  targetName: string;
+  regionName?: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  authorIsPro?: boolean;
+  imageUrl: string;
+  note: string;
+  depthNote?: string;
+  approvals: string[];
+  rejections: string[];
+  weightedScore: number;
+  status: 'pending' | 'verified' | 'rejected';
+  createdAtMs: number;
+}
 
 export interface BuddyTag {
   handle: string;
@@ -74,6 +109,9 @@ export interface DevAccountProfile {
   language?: string;
   role: UserRole;
   preferredMode: DiveMode;
+  diverTracks?: DiverTrack[];
+  licenses?: DiverLicense[];
+  subscriptionPlan?: SubscriptionPlan;
   agency: string;
   level: string;
   isInstructor: boolean;
@@ -132,6 +170,23 @@ export interface DiveRecord {
   entryType?: EntryType;
   safetyStop?: boolean;
   currentLevel?: 'calm' | 'moderate' | 'strong';
+  surfaceIntervalMin?: number;
+  waterType?: WaterType;
+  weather?: 'sunny' | 'cloudy' | 'rainy' | 'windy';
+  waveLevel?: 'flat' | 'moderate' | 'rough';
+  buoyancyFeel?: BuoyancyFeel;
+  diveCenterName?: string;
+  guideName?: string;
+  // Technical Diving specialized fields
+  techConfig?: TechConfigType;
+  bottomGas?: string;
+  hePct?: number;
+  decoGas?: string;
+  ttsMin?: number;
+  gfSetting?: string;
+  ccrSetpoint?: number;
+  cnsPct?: number;
+  techDiveType?: 'deco' | 'cave' | 'wreck' | 'deep';
   computerModel?: string;
   story: [string, string, string];
   moods: string[];
@@ -143,8 +198,15 @@ export interface DiveRecord {
   source: 'computer' | 'manual';
   stampIds: string[];
   buddies?: BuddyTag[];
+  // Freediving specialized fields
   freediveDiscipline?: FreediveDiscipline;
   freediveValue?: number;
+  freediveDrops?: number;
+  equalization?: EqualizationType;
+  neckWeightKg?: number;
+  contractionNote?: string;
+  recoveryOk?: boolean;
+  safetyBuddyName?: string;
   buddyPresent: boolean;
   synced: boolean;
 }

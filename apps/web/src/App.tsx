@@ -9,11 +9,13 @@ import {
   findRegionForSiteOrName,
   formatCopy,
   INK_PRESETS,
+  SEED_COMMUNITY_CONTRIBUTIONS,
   translateUi,
   validateStampIssue,
   type BubuCosmetics,
   type BubuXpActivity,
   type BuddyTag,
+  type CommunityContribution,
   type DevAccountProfile,
   type DiveMode,
   type DiveRecord,
@@ -24,6 +26,7 @@ import {
   type StampRecord,
   type StampRequestRecord,
   type StampShape,
+  type SubscriptionPlan,
   type UserDiveSettings,
   type WorldDiveRegion,
 } from '@divebook/domain';
@@ -126,6 +129,9 @@ export function App() {
   const [cosmetics, setCosmetics] = useState<BubuCosmetics>({ head: 'none', face: 'mask', back: 'tank', aura: 'bubbles' });
   const [ownedCosmetics, setOwnedCosmetics] = useState<Set<string>>(() => new Set(['head:beanie', 'face:mask', 'back:tank', 'aura:bubbles']));
   const [completedActivities, setCompletedActivities] = useState<Set<string>>(() => new Set());
+  const [contributions, setContributions] = useState<CommunityContribution[]>(() => SEED_COMMUNITY_CONTRIBUTIONS);
+  const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan>('free');
+  const [extraEarnedBadges, setExtraEarnedBadges] = useState<Set<string>>(() => new Set());
 
   const [settings, setSettings] = useState<UserDiveSettings>(() => structuredClone(DEFAULT_USER_DIVE_SETTINGS));
   const [composerContext, setComposerContext] = useState<{
@@ -233,7 +239,7 @@ export function App() {
   }, [freediveLogs]);
 
   const earnedBadgeCodes = useMemo(() => {
-    const set = new Set<string>(['first_dive', 'quiz_streak_7', 'streak_log_4w', 'cleanup_1', 'limit_2026_12_eco']);
+    const set = new Set<string>(['first_dive', 'quiz_streak_7', 'streak_log_4w', 'cleanup_1', 'limit_2026_12_eco', ...extraEarnedBadges]);
     const distinctSpecies = new Set(dives.flatMap((d) => d.species));
     const distinctCountries = new Set(dives.map((d) => d.country));
     const distinctTours = new Set(dives.map((d) => d.tourId));
@@ -243,6 +249,9 @@ export function App() {
     for (const s of issuedStamps) issuerCounts.set(s.issuer, (issuerCounts.get(s.issuer) ?? 0) + 1);
     const maxSameIssuer = Math.max(0, ...issuerCounts.values());
 
+    // Unlock monthly calendar badges dynamically from logged months + progression
+    const loggedMonths = new Set(dives.map((d) => d.date.slice(5, 7)));
+    for (const m of loggedMonths) set.add(`month_2026_${m}`);
     if (dives.length >= 1) set.add('month_2026_12');
     if (dives.length >= 10) {
       set.add('dives_10');
@@ -252,6 +261,7 @@ export function App() {
     if (dives.length >= 20) set.add('month_2026_08');
     if (dives.length >= 50) set.add('dives_50');
     if (dives.length >= 100) set.add('dives_100');
+    if (dives.some((d) => d.mode === 'technical')) set.add('tech_explorer');
     if (distinctTours.size >= 2) set.add('month_2026_05');
     if (distinctTours.size >= 3) set.add('liveaboard_first');
     if (distinctCountries.size >= 3) set.add('year_2026_explorer');
@@ -270,7 +280,7 @@ export function App() {
     if (new Set(issuedStamps.map((s) => s.country)).size >= 3) set.add('stamp_countries_3');
     if (maxSameIssuer >= 10) set.add('stamp_loyal_10');
     return set;
-  }, [dives, stamps]);
+  }, [dives, stamps, extraEarnedBadges]);
 
   if (!session) {
     return (
@@ -435,6 +445,100 @@ export function App() {
     }
     setCompletedActivities((prev) => new Set(prev).add(act.id));
     awardSafeXpAndPearls(act.xp, act.kind, act.pearls, `${act.title} 완료!`);
+  }
+
+  function handleUploadSiteMap(payload: {
+    targetId: string;
+    targetName: string;
+    regionName: string;
+    imageUrl: string;
+    note: string;
+    depthNote: string;
+  }) {
+    const item: CommunityContribution = {
+      id: `contrib-map-${Date.now().toString(36)}`,
+      kind: 'site_map',
+      targetId: payload.targetId,
+      targetName: payload.targetName,
+      regionName: payload.regionName,
+      authorId: profile.id,
+      authorName: profile.displayName,
+      authorHandle: profile.handle,
+      authorIsPro: isInstructor || isResort,
+      imageUrl: payload.imageUrl,
+      note: payload.note,
+      depthNote: payload.depthNote,
+      approvals: [],
+      rejections: [],
+      weightedScore: isInstructor || isResort ? 1 : 0,
+      status: 'pending',
+      createdAtMs: Date.now(),
+    };
+    setContributions((prev) => [item, ...prev]);
+    setExtraEarnedBadges((prev) => new Set(prev).add('contrib_site_map'));
+    awardSafeXpAndPearls(60, 'upload_site_map', 30, '다이브 사이트 지형도 기여 완료! (커뮤니티 검증 대기 등록)');
+  }
+
+  function handleUploadSpeciesPhoto(payload: {
+    targetId: string;
+    targetName: string;
+    imageUrl: string;
+    note: string;
+    depthNote: string;
+  }) {
+    const item: CommunityContribution = {
+      id: `contrib-sp-${Date.now().toString(36)}`,
+      kind: 'species_photo',
+      targetId: payload.targetId,
+      targetName: payload.targetName,
+      authorId: profile.id,
+      authorName: profile.displayName,
+      authorHandle: profile.handle,
+      authorIsPro: isInstructor || isResort,
+      imageUrl: payload.imageUrl,
+      note: payload.note,
+      depthNote: payload.depthNote,
+      approvals: [],
+      rejections: [],
+      weightedScore: isInstructor || isResort ? 1 : 0,
+      status: 'pending',
+      createdAtMs: Date.now(),
+    };
+    setContributions((prev) => [item, ...prev]);
+    setExtraEarnedBadges((prev) => new Set(prev).add('contrib_species_photo'));
+    awardSafeXpAndPearls(50, 'upload_species_photo', 25, '해양생물 도감 사진 기여 완료! (커뮤니티 검증 대기 등록)');
+  }
+
+  function handleReviewContribution(id: string, vote: 'approve' | 'reject') {
+    const weight = isInstructor || isResort ? 2 : 1;
+    let promoted = false;
+    setContributions((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        if (c.authorId === profile.id) return c;
+        if (c.approvals.includes(profile.id) || c.rejections.includes(profile.id)) return c;
+        if (vote === 'approve') {
+          const nextApprovals = [...c.approvals, profile.id];
+          const nextScore = c.weightedScore + weight;
+          const nextStatus = nextScore >= 3 ? 'verified' : 'pending';
+          if (nextStatus === 'verified') promoted = true;
+          return { ...c, approvals: nextApprovals, weightedScore: nextScore, status: nextStatus };
+        }
+        const nextRej = [...c.rejections, profile.id];
+        return { ...c, rejections: nextRej, status: nextRej.length >= 2 ? 'rejected' : c.status };
+      }),
+    );
+    setExtraEarnedBadges((prev) => new Set(prev).add('peer_verifier'));
+    awardSafeXpAndPearls(
+      25,
+      'verify_community',
+      10,
+      vote === 'approve'
+        ? promoted
+          ? '승인 완료! 3점 달성으로 공식 DB에 승격되었어요!'
+          : '커뮤니티 데이터 승인 참여 완료!'
+        : '품질 신고가 접수되었어요. 깨끗한 바다 DB를 지켜주셔서 감사해요!',
+    );
   }
 
   function handleEquipOrBuyCosmetic(slot: keyof BubuCosmetics, value: string, cost: number, name: string) {
@@ -693,12 +797,14 @@ export function App() {
           </>
         )}
 
-        {/* 2. WORLD SCRATCH MAP & GLOBAL RESORT/ECOSYSTEM ATLAS */}
+        {/* 2. DIVE MAP (Unified Search-First Map + Site Topo Maps + Verified Resorts) */}
         {tab === 'world' && (
           <WorldScratchMapScreen
             locale={locale}
             dives={dives}
+            contributions={contributions}
             initialRegionId={worldFocusRegionId}
+            onUploadSiteMap={handleUploadSiteMap}
             onStartLogAtSite={(r: WorldDiveRegion, s: GlobalDiveSite) => {
               setComposerContext({
                 site: s.name,
@@ -712,18 +818,20 @@ export function App() {
           />
         )}
 
-        {/* 2B. MOCHI MARINE LIFE ENCYCLOPEDIA (Replaces Diver Stamp Tab) */}
+        {/* 2B. MOCHI MARINE LIFE ENCYCLOPEDIA (14 Multi-Axis Books + Auto Open DB + User Photo Contribution) */}
         {tab === 'species' && (
           <MarineLifeGuideScreen
             locale={locale}
             dives={dives}
+            contributions={contributions}
+            onUploadSpeciesPhoto={handleUploadSpeciesPhoto}
             onJumpToRegion={(rId) => {
               setWorldFocusRegionId(rId);
               setTab('world');
             }}
             onStudySpeciesXp={(speciesName) => {
               setCompletedActivities((prev) => new Set(prev).add('act-species'));
-              awardSafeXpAndPearls(10, 'species_study', 5, `Mochi 도감 '${speciesName}' 학습 완료!`);
+              awardSafeXpAndPearls(10, 'species_study', 5, `도감 '${speciesName}' 학습 완료!`);
             }}
           />
         )}
@@ -789,11 +897,18 @@ export function App() {
                 durationMin={selectedDive.durationMin}
                 safetyStop={selectedDive.safetyStop}
               />
+              {selectedDive.mode === 'technical' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, paddingTop: 10, borderTop: '1px dashed var(--p-border)', fontSize: 11, textAlign: 'center' }}>
+                  <div><strong>{selectedDive.bottomGas ?? 'Trimix 21/35'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedDive.techConfig ?? 'Twin'}</div></div>
+                  <div><strong>{selectedDive.decoGas ?? 'EAN50'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>TTS {selectedDive.ttsMin ?? 15}분 · GF {selectedDive.gfSetting ?? '30/75'}</div></div>
+                  <div><strong>CNS {selectedDive.cnsPct ?? 20}%</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedDive.ccrSetpoint ? `SP ${selectedDive.ccrSetpoint}` : selectedDive.techDiveType ?? 'Deco'}</div></div>
+                </div>
+              )}
               {selectedDive.mode === 'scuba' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, paddingTop: 10, borderTop: '1px dashed var(--p-border)', fontSize: 12, textAlign: 'center' }}>
                   <div><strong>{selectedDive.gasMix ?? 'EAN32'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>O₂ {selectedDive.o2Pct ?? 32}%</div></div>
                   <div><strong>{selectedDive.startBar ?? 200}→{selectedDive.endBar ?? 55}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedSac ? `RMV ${selectedSac} L/m` : '잔압 bar'}</div></div>
-                  <div><strong>{selectedDive.suit ?? '3mm'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedDive.weightKg ?? 4}kg · {selectedDive.tank ?? '12L'}</div></div>
+                  <div><strong>{selectedDive.suit ?? '3mm'}</strong><div style={{ fontSize: 10, opacity: 0.75 }}>{selectedDive.weightKg ?? 4}kg · {selectedDive.buoyancyFeel === 'light' ? '가벼움' : selectedDive.buoyancyFeel === 'heavy' ? '무거움' : '중성 적정'}</div></div>
                 </div>
               )}
             </div>
@@ -1280,7 +1395,7 @@ export function App() {
           </div>
         )}
 
-        {/* 8. BUBU EVOLUTION, XP ACTIVITIES & SEPARATED BADGE SECTIONS */}
+        {/* 8. DUOLINGO-STYLE MY PAGE (Bubu Growth, Peer Review, 5 XP Quests, Plans & Badges) */}
         {tab === 'bubu' && (
           <BubuGrowAndBadgesScreen
             profile={profile}
@@ -1294,6 +1409,10 @@ export function App() {
             completedActivities={completedActivities}
             earnedBadgeCodes={earnedBadgeCodes}
             justLeveledUp={justLeveledUp}
+            contributions={contributions}
+            subscriptionPlan={subscriptionPlan}
+            onChangePlan={setSubscriptionPlan}
+            onReviewContribution={handleReviewContribution}
             onClaimXpActivity={handleClaimXpActivity}
             onEquipOrBuyCosmetic={handleEquipOrBuyCosmetic}
             onGoStamps={() => setTab('stamps')}

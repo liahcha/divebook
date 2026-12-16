@@ -9,13 +9,16 @@ import {
   computeNitroxModM,
   computeSacRateLMin,
   DEV_ACCOUNTS,
+  DIVE_AGENCIES_BY_TRACK,
   evaluateNewBadges,
   generateDevDiverDives,
   generateDevStamps,
   getAllBookSpecies,
+  getAllThemedMarineBooks,
   getAllUniqueSpecies,
   getWorldCountries,
   MARINE_GUIDE_BOOKS,
+  SEED_COMMUNITY_CONTRIBUTIONS,
   validateStampIssue,
   WORLD_DIVE_REGIONS,
   WORLD_LANGUAGES,
@@ -160,12 +163,15 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
 });
 
 describe('Custom Badges & Tour/Gear Seed Integrity', () => {
-  it('defines 27 badges including monthly, yearly, and rare limited-time mission badges', () => {
-    expect(BADGES_CATALOG).toHaveLength(27);
+  it('defines 39 badges including all 12 monthly seasonal badges, yearly, rare limited, and community badges', () => {
+    expect(BADGES_CATALOG).toHaveLength(39);
     expect(BADGES_CATALOG.filter((b) => b.tier === 'limited').length).toBeGreaterThanOrEqual(3);
-    expect(BADGES_CATALOG.filter((b) => b.tier === 'monthly').length).toBeGreaterThanOrEqual(4);
+    expect(BADGES_CATALOG.filter((b) => b.tier === 'monthly')).toHaveLength(12);
     expect(BADGES_CATALOG.filter((b) => b.tier === 'yearly').length).toBeGreaterThanOrEqual(2);
-    expect(new Set(BADGES_CATALOG.map((b) => b.iconKey)).size).toBe(18);
+    expect(BADGES_CATALOG.filter((b) => b.cat === 'community').length).toBeGreaterThanOrEqual(3);
+    expect(getAllThemedMarineBooks().length).toBeGreaterThanOrEqual(14);
+    expect(Object.keys(DIVE_AGENCIES_BY_TRACK)).toEqual(['recreational', 'technical', 'freedive']);
+    expect(SEED_COMMUNITY_CONTRIBUTIONS.length).toBeGreaterThanOrEqual(4);
   });
 
   it('groups 150 dives into 6 tours with scuba gear, demo photos, diver avatar, and auto exitTime', () => {

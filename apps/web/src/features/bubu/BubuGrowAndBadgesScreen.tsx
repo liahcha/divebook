@@ -7,8 +7,10 @@ import {
   formatCopy,
   type BubuCosmetics,
   type BubuXpActivity,
+  type CommunityContribution,
   type DevAccountProfile,
   type Locale,
+  type SubscriptionPlan,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { BadgeIcon } from '../../components/BadgeIcon';
@@ -26,6 +28,10 @@ interface BubuGrowAndBadgesScreenProps {
   completedActivities: Set<string>;
   earnedBadgeCodes: Set<string>;
   justLeveledUp: boolean;
+  contributions: CommunityContribution[];
+  subscriptionPlan: SubscriptionPlan;
+  onChangePlan: (plan: SubscriptionPlan) => void;
+  onReviewContribution: (id: string, vote: 'approve' | 'reject') => void;
   onClaimXpActivity: (act: BubuXpActivity) => void;
   onEquipOrBuyCosmetic: (slot: keyof BubuCosmetics, value: string, cost: number, name: string) => void;
   onGoStamps: () => void;
@@ -54,6 +60,10 @@ export function BubuGrowAndBadgesScreen({
   completedActivities,
   earnedBadgeCodes,
   justLeveledUp,
+  contributions,
+  subscriptionPlan,
+  onChangePlan,
+  onReviewContribution,
   onClaimXpActivity,
   onEquipOrBuyCosmetic,
   onGoStamps,
@@ -63,6 +73,8 @@ export function BubuGrowAndBadgesScreen({
 }: BubuGrowAndBadgesScreenProps) {
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [wardrobeSlot, setWardrobeSlot] = useState<keyof BubuCosmetics>('head');
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [planModalOpen, setPlanModalOpen] = useState(false);
   const [standardFilter, setStandardFilter] = useState<string>('all');
 
   const progress = computeBubuLevelProgress(xp);
@@ -78,60 +90,120 @@ export function BubuGrowAndBadgesScreen({
   const limitedEarnedCount = limitedBadges.filter((b) => earnedBadgeCodes.has(b.code)).length;
   const periodEarnedCount = [...yearlyBadges, ...monthlyBadges].filter((b) => earnedBadgeCodes.has(b.code)).length;
   const standardEarnedCount = standardBadges.filter((b) => earnedBadgeCodes.has(b.code)).length;
+  const pendingReviews = contributions.filter((c) => c.status === 'pending');
+
+  const planLabel =
+    subscriptionPlan === 'pro_annual' ? 'Pro 연구독' : subscriptionPlan === 'plus_monthly' ? 'Plus 월구독' : 'Free 무료';
 
   return (
     <div>
-      {/* 1. BUBU LEVEL-UP & EVOLUTION HERO CARD */}
-      <div className="card card-mint" style={{ textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <span className="pill" style={{ background: '#17323D', color: '#fff' }}>
-            Lv.{progress.level} · {progress.stageNameKo}
-          </span>
-          <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
-            진주 {pearls} P
-          </span>
+      {/* 1. DUOLINGO-STYLE MY PAGE PROFILE & BUBU HERO */}
+      <div className="card" style={{ borderColor: '#14C7AB', boxShadow: '0 5px 0 #D0ECE7', background: 'linear-gradient(180deg, #EAFAF7 0%, #FFFFFF 55%)', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {profile.avatarUrl ? (
+              <img src={profile.avatarUrl} alt={profile.displayName} style={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover', border: '2.5px solid #14C7AB' }} />
+            ) : (
+              <div style={{ width: 46, height: 46, borderRadius: '50%', background: '#EAFAF7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <AppIcon name="user" size={24} color="#0D9E88" />
+              </div>
+            )}
+            <div style={{ textAlign: 'left' }}>
+              <div style={{ fontSize: 16, fontWeight: 900, lineHeight: '19px' }}>{profile.displayName}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>
+                {profile.handle} · {profile.agency}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="pill"
+            onClick={() => setPlanModalOpen(true)}
+            style={{
+              border: '1.5px solid #FFB02E',
+              background: subscriptionPlan === 'free' ? '#FFFDF8' : '#FFF3DF',
+              color: '#9B6207',
+              cursor: 'pointer',
+              minHeight: 32,
+            }}
+          >
+            {planLabel} ▸
+          </button>
         </div>
 
-        <div style={{ margin: '4px auto' }}>
-          <BubuSvg
-            stage={progress.stage}
-            expression={justLeveledUp ? 'celebrate' : 'happy'}
-            size={146}
-            cosmetics={cosmetics}
-          />
-        </div>
-
-        {justLeveledUp && (
-          <div style={{ display: 'inline-block', padding: '4px 12px', borderRadius: 99, background: '#FFB02E', color: '#372F26', fontSize: 12, fontWeight: 900, marginBottom: 6 }}>
-            LEVEL UP! Bubu가 한 단계 더 자랐어요!
+        {/* Multi-Track Diver Licenses Pills (Rec / Tech / Freedive) */}
+        {profile.licenses && profile.licenses.length > 0 && (
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 10 }}>
+            {profile.licenses.map((lic) => (
+              <span
+                key={lic.id}
+                className="pill"
+                style={{
+                  background: lic.track === 'technical' ? '#EAF0F7' : lic.track === 'freedive' ? '#F2ECFC' : '#EAFAF7',
+                  color: lic.track === 'technical' ? '#2A4A72' : lic.track === 'freedive' ? '#5B35AD' : '#0D9E88',
+                  fontSize: 10,
+                }}
+              >
+                {lic.track === 'technical' ? '테크' : lic.track === 'freedive' ? '프리' : '레크'} · {lic.agency} {lic.level}
+              </span>
+            ))}
           </div>
         )}
 
-        <h2 style={{ margin: '2px 0 4px', fontSize: 18 }}>
-          {profile.displayName}의 {progress.stageNameKo}
-        </h2>
-        <div style={{ fontSize: 12, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 10 }}>
-          {profile.agency} {profile.level} · 기록 {diveCount}건 · 누적 {xp.toLocaleString()} XP
+        {/* Duolingo 4-Tile Tactile Overview Stats */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 12 }}>
+          <div style={{ background: '#FFF8EB', border: '1.5px solid #F7D497', borderRadius: 14, padding: '8px 4px', textAlign: 'center' }}>
+            <div style={{ fontSize: 15, fontWeight: 900, color: '#D98E1B' }}>{profile.quizStreakDays}일</div>
+            <div style={{ fontSize: 9, fontWeight: 800, color: '#9B6207' }}>연속 퀴즈</div>
+          </div>
+          <div style={{ background: '#EAFAF7', border: '1.5px solid #AEE9DF', borderRadius: 14, padding: '8px 4px', textAlign: 'center' }}>
+            <div style={{ fontSize: 15, fontWeight: 900, color: '#0D9E88' }}>{xp.toLocaleString()}</div>
+            <div style={{ fontSize: 9, fontWeight: 800, color: '#0D9E88' }}>누적 XP</div>
+          </div>
+          <div style={{ background: '#F2ECFC', border: '1.5px solid #D8C7F7', borderRadius: 14, padding: '8px 4px', textAlign: 'center' }}>
+            <div style={{ fontSize: 15, fontWeight: 900, color: '#5B35AD' }}>{pearls} P</div>
+            <div style={{ fontSize: 9, fontWeight: 800, color: '#5B35AD' }}>보유 진주</div>
+          </div>
+          <button
+            type="button"
+            onClick={onGoStamps}
+            style={{ background: '#FFF3EC', border: '1.5px solid #F2C3A8', borderRadius: 14, padding: '8px 4px', textAlign: 'center', cursor: 'pointer' }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 900, color: '#C2621F' }}>{stampCount}개</div>
+            <div style={{ fontSize: 9, fontWeight: 800, color: '#C2621F' }}>받은 도장 ▸</div>
+          </button>
         </div>
 
-        {/* XP Progress Bar */}
-        <div style={{ textAlign: 'left', background: '#FFFFFF', borderRadius: 14, padding: '10px 12px', marginBottom: 10, border: '1px solid var(--c-border)' }}>
+        {/* Bubu Companion Stage & Speech Bubble */}
+        <div style={{ textAlign: 'center', marginBottom: 8 }}>
+          <div style={{ display: 'inline-block', background: '#FFFFFF', border: '1.5px solid var(--c-border)', borderRadius: '16px 16px 16px 4px', padding: '5px 12px', fontSize: 12, fontWeight: 800, color: 'var(--c-text)', marginBottom: 4 }}>
+            {justLeveledUp
+              ? `LEVEL UP! Lv.${progress.level} ${progress.stageNameKo}가 되었어요!`
+              : `Lv.${progress.level} ${progress.stageNameKo} · 로그 ${diveCount}건 함께 기록 중!`}
+          </div>
+          <div>
+            <BubuSvg
+              stage={progress.stage}
+              expression={justLeveledUp ? 'celebrate' : 'happy'}
+              size={134}
+              cosmetics={cosmetics}
+            />
+          </div>
+        </div>
+
+        {/* Duolingo Chunky XP Bar */}
+        <div style={{ background: '#F6FBFD', borderRadius: 14, padding: '9px 12px', marginBottom: 10, border: '1.5px solid var(--c-border)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 800, marginBottom: 5 }}>
-            <span style={{ color: 'var(--c-primary-deep)' }}>다음 레벨 Lv.{progress.level + 1}까지</span>
+            <span style={{ color: 'var(--c-primary-deep)' }}>다음 레벨 Lv.{progress.level + 1}</span>
             <span>{progress.xpInLevel} / {progress.xpForNextLevel} XP ({progress.progressPct}%)</span>
           </div>
-          <div style={{ height: 10, borderRadius: 99, background: '#E3EEF2', overflow: 'hidden' }}>
+          <div style={{ height: 12, borderRadius: 99, background: '#DFEDF2', overflow: 'hidden' }}>
             <div style={{ width: `${progress.progressPct}%`, height: '100%', background: 'linear-gradient(90deg, #14C7AB, #FFB02E)', borderRadius: 99, transition: 'width 300ms ease' }} />
-          </div>
-          <div style={{ fontSize: 10, color: 'var(--c-text-sub)', fontWeight: 700, marginTop: 5 }}>
-            {progress.nextStageLevel
-              ? `다음 진화 단계(Stage ${progress.stage + 1}) 목표: Lv.${progress.nextStageLevel} 달성!`
-              : '최고 진화 단계(Legend Bubu)에 도달했어요!'}
           </div>
         </div>
 
         {/* 5-Stage Evolution Roadmap */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4, marginBottom: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4, marginBottom: 10, textAlign: 'center' }}>
           {STAGE_ROADMAP.map((st) => {
             const unlocked = progress.stage >= st.stage;
             const current = progress.stage === st.stage;
@@ -139,42 +211,32 @@ export function BubuGrowAndBadgesScreen({
               <div
                 key={st.stage}
                 style={{
-                  background: current ? '#FFF3DF' : unlocked ? '#FFFFFF' : 'rgba(255,255,255,0.55)',
-                  border: current ? '1.5px solid #FFB02E' : '1px solid var(--c-border)',
+                  background: current ? '#FFF3DF' : unlocked ? '#FFFFFF' : '#F4F8FA',
+                  border: current ? '2px solid #FFB02E' : '1px solid var(--c-border)',
                   borderRadius: 12,
                   padding: '5px 2px',
-                  opacity: unlocked ? 1 : 0.55,
+                  opacity: unlocked ? 1 : 0.52,
                 }}
               >
-                <BubuSvg stage={st.stage} expression={unlocked ? 'idle' : 'sleep'} size={34} />
-                <div style={{ fontSize: 9, fontWeight: 800, lineHeight: '11px' }}>{st.name}</div>
+                <BubuSvg stage={st.stage} expression={unlocked ? 'idle' : 'sleep'} size={32} />
+                <div style={{ fontSize: 9, fontWeight: 800 }}>{st.name}</div>
                 <div style={{ fontSize: 8, color: 'var(--c-text-sub)', fontWeight: 700 }}>Lv.{st.lv}+</div>
               </div>
             );
           })}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ width: '100%', minHeight: 42, fontSize: 12 }}
-            onClick={() => setWardrobeOpen((v) => !v)}
-          >
+        {/* Tactile 3D Quick Action Row */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+          <button type="button" className="btn btn-primary btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={() => setWardrobeOpen((v) => !v)}>
             <AppIcon name="award" size={14} color="#fff" />
-            <span>{wardrobeOpen ? '옷장 닫기' : '부부 꾸미기'}</span>
+            <span>{wardrobeOpen ? '닫기' : '꾸미기'}</span>
           </button>
           <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoStamps}>
-            <AppIcon name="stamp" size={14} color="#C2621F" />
-            <span>받은 도장 ({stampCount})</span>
+            <AppIcon name="stamp" size={14} color="#C2621F" /> 도장 수첩
           </button>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 40, fontSize: 12 }} onClick={onGoWorld}>
-            <AppIcon name="world" size={14} /> 월드맵
-          </button>
-          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 40, fontSize: 12 }} onClick={onGoSettings}>
-            <AppIcon name="settings" size={14} /> 프로필·설정
+          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoSettings}>
+            <AppIcon name="settings" size={14} /> 설정·자격
           </button>
         </div>
 
@@ -214,12 +276,7 @@ export function BubuGrowAndBadgesScreen({
               <button
                 type="button"
                 className="btn btn-white btn-sm"
-                style={{
-                  width: '100%',
-                  minHeight: 40,
-                  fontSize: 12,
-                  borderColor: cosmetics[wardrobeSlot] === 'none' ? 'var(--c-primary)' : 'var(--c-border)',
-                }}
+                style={{ width: '100%', minHeight: 40, fontSize: 12, borderColor: cosmetics[wardrobeSlot] === 'none' ? 'var(--c-primary)' : 'var(--c-border)' }}
                 onClick={() => onEquipOrBuyCosmetic(wardrobeSlot, 'none', 0, '착용 해제')}
               >
                 착용 안 함
@@ -254,21 +311,92 @@ export function BubuGrowAndBadgesScreen({
         )}
       </div>
 
-      {/* 2. DIVERSE SAFETY-NEUTRAL XP ACTIVITIES (Level Up Booster) */}
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15 }}>
-            <AppIcon name="flame" size={17} color="#D98E1B" />
-            <span>오늘의 부부 XP 모으기</span>
+      {/* 2. COMMUNITY PEER REVIEW QUEUE (Verify Site Maps & Species Photos for +25 XP!) */}
+      <div className="card" style={{ borderColor: '#7B4FD6', boxShadow: '0 4px 0 #E1D5FA', background: '#FAF7FF' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 14, color: '#4B2896' }}>
+            <AppIcon name="shield" size={17} color="#7B4FD6" />
+            <span>커뮤니티 데이터 검증실 (Peer Review)</span>
           </div>
-          <span className="pill">
+          <span className="pill" style={{ background: '#7B4FD6', color: '#fff' }}>대기 {pendingReviews.length}건</span>
+        </div>
+        <div style={{ fontSize: 11, color: '#5A4A7A', fontWeight: 700, marginBottom: 8 }}>
+          다른 다이버가 올린 지형도·해양생물 사진을 검증(승인/신고)하면 <strong>+25 XP · +10 진주</strong>와 검수관 뱃지를 드려요! (3점 이상 공식 승격)
+        </div>
+        <button
+          type="button"
+          className="btn btn-white btn-sm"
+          style={{ width: '100%', minHeight: 40, borderColor: '#C5B0F2', color: '#4B2896' }}
+          onClick={() => setReviewOpen((v) => !v)}
+        >
+          {reviewOpen ? '검증 목록 접기' : `검증 대기 ${pendingReviews.length}건 심사하고 +25 XP 받기 ▸`}
+        </button>
+
+        {reviewOpen && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            {contributions.map((c) => {
+              const alreadyVoted = c.approvals.includes(profile.id) || c.rejections.includes(profile.id);
+              const isSelf = c.authorId === profile.id;
+              return (
+                <div key={c.id} style={{ background: '#FFFFFF', borderRadius: 14, padding: 10, border: '1px solid #E1D5FA' }}>
+                  <div style={{ display: 'flex', gap: 10, marginBottom: 6 }}>
+                    <img src={c.imageUrl} alt={c.targetName} style={{ width: 68, height: 68, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                        <span className="pill" style={{ fontSize: 9, background: c.kind === 'site_map' ? '#EAFAF7' : '#FFF3DF', color: c.kind === 'site_map' ? '#0D9E88' : '#9B6207' }}>
+                          {c.kind === 'site_map' ? '사이트 지형도' : '도감 사진'}
+                        </span>
+                        <span style={{ fontSize: 10, fontWeight: 900, color: c.status === 'verified' ? '#0D9E88' : c.status === 'rejected' ? '#C94F3D' : '#7B4FD6' }}>
+                          {c.status === 'verified' ? '공식 인증 ✓' : c.status === 'rejected' ? '반려됨' : `검증 ${c.weightedScore}/3점`}
+                        </span>
+                      </div>
+                      <strong style={{ fontSize: 13, display: 'block', marginTop: 2 }}>{c.targetName}</strong>
+                      <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>{c.note}</div>
+                      <div style={{ fontSize: 10, color: '#6F8B98', marginTop: 2 }}>
+                        기여자: {c.authorName} ({c.authorHandle})
+                      </div>
+                    </div>
+                  </div>
+                  {c.status === 'pending' && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ width: '100%', minHeight: 36, fontSize: 12 }}
+                        disabled={alreadyVoted || isSelf}
+                        onClick={() => onReviewContribution(c.id, 'approve')}
+                      >
+                        {isSelf ? '본인 게시물' : alreadyVoted ? '심사 완료' : '정확해요 승인 (+25XP)'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-white btn-sm"
+                        style={{ width: '100%', minHeight: 36, fontSize: 12, color: '#C94F3D', borderColor: '#F3B7B0' }}
+                        disabled={alreadyVoted || isSelf}
+                        onClick={() => onReviewContribution(c.id, 'reject')}
+                      >
+                        오분류·신고
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 3. DUOLINGO DAILY XP QUESTS (EXACTLY 5) */}
+      <div className="card" style={{ boxShadow: '0 4px 0 var(--c-border)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
+            <AppIcon name="flame" size={17} color="#D98E1B" />
+            <span>오늘의 XP 퀘스트</span>
+          </div>
+          <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
             {completedActivities.size} / {BUBU_XP_ACTIVITIES.length} 완료
           </span>
         </div>
-        <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 10 }}>
-          안전 중립 활동(퀴즈·바다 돌봄·도감 탐구·버디 태그·장비 관리)으로 XP와 진주를 모아 부부를 진화시키세요!
-        </div>
-
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {BUBU_XP_ACTIVITIES.map((act) => {
             const done = completedActivities.has(act.id);
@@ -280,10 +408,11 @@ export function BubuGrowAndBadgesScreen({
                   alignItems: 'center',
                   gap: 10,
                   padding: '9px 10px',
-                  borderRadius: 14,
+                  borderRadius: 16,
                   border: '1.5px solid',
                   borderColor: done ? '#14C7AB' : 'var(--c-border)',
                   background: done ? '#EAFAF7' : '#FFFFFF',
+                  boxShadow: done ? 'none' : '0 3px 0 #E8F0F3',
                 }}
               >
                 <FriendSvg name={act.mascot} size={42} />
@@ -301,7 +430,7 @@ export function BubuGrowAndBadgesScreen({
                   disabled={done}
                   onClick={() => onClaimXpActivity(act)}
                 >
-                  {done ? '완료됨' : act.actionType === 'claim' ? 'XP 받기' : '이동'}
+                  {done ? '완료' : act.actionType === 'claim' ? '받기' : '이동'}
                 </button>
               </div>
             );
@@ -309,19 +438,16 @@ export function BubuGrowAndBadgesScreen({
         </div>
       </div>
 
-      {/* 3. SEPARATED BADGE SECTION A: LIMITED-TIME RARE EVENT MISSIONS */}
-      <div className="card" style={{ borderColor: '#FFB02E', background: 'linear-gradient(180deg, #FFFBF0 0%, #FFFFFF 100%)' }}>
+      {/* 4. SEPARATED BADGE SECTION A: LIMITED-TIME MISSIONS */}
+      <div className="card" style={{ borderColor: '#FFB02E', boxShadow: '0 4px 0 #F5DCAC', background: 'linear-gradient(180deg, #FFFBF0 0%, #FFFFFF 100%)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
             <AppIcon name="award" size={17} color="#D98E1B" />
             <span>리미티드 미션 뱃지</span>
           </div>
           <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
             2026.12 한정 · {limitedEarnedCount}/{limitedBadges.length}
           </span>
-        </div>
-        <div style={{ fontSize: 11, color: '#9B6207', fontWeight: 700, marginBottom: 10 }}>
-          이번 달에만 획득할 수 있는 희귀 시즌 리미티드 뱃지예요!
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
           {limitedBadges.map((b) => {
@@ -330,15 +456,15 @@ export function BubuGrowAndBadgesScreen({
               <button
                 key={b.code}
                 type="button"
-                onClick={() => onToast(`[리미티드] ${b.name} (${b.periodLabel}) — ${b.desc} (+${b.xp} XP)`)}
+                onClick={() => onToast(`[리미티드] ${b.name} — ${b.desc} (+${b.xp} XP)`)}
                 style={{
                   position: 'relative',
                   border: '1.5px solid #FFB02E',
                   borderRadius: 16,
-                  padding: '10px 6px',
+                  padding: '10px 5px',
                   textAlign: 'center',
                   background: locked ? '#FAF8F2' : '#FFFFFF',
-                  opacity: locked ? 0.6 : 1,
+                  opacity: locked ? 0.62 : 1,
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
@@ -360,17 +486,16 @@ export function BubuGrowAndBadgesScreen({
         </div>
       </div>
 
-      {/* 4. SEPARATED BADGE SECTION B: PERIODIC (YEARLY & MONTHLY) BADGES */}
-      <div className="card">
+      {/* 5. SEPARATED BADGE SECTION B: YEARLY + ALL 12 MONTHLY SEASONAL BADGES */}
+      <div className="card" style={{ boxShadow: '0 4px 0 var(--c-border)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
             <AppIcon name="trips" size={17} color="#0D9E88" />
-            <span>기간별 뱃지 (연별 · 월별)</span>
+            <span>기간별 뱃지 (연별 · 12개월)</span>
           </div>
           <span className="pill">{periodEarnedCount} / {yearlyBadges.length + monthlyBadges.length} 획득</span>
         </div>
 
-        {/* Yearly Sub-row */}
         <div style={{ fontSize: 12, fontWeight: 800, color: '#9B6207', marginBottom: 6 }}>연별 아카이브 (2026 YEAR)</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 12 }}>
           {yearlyBadges.map((b) => {
@@ -404,8 +529,7 @@ export function BubuGrowAndBadgesScreen({
           })}
         </div>
 
-        {/* Monthly Sub-row */}
-        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-primary-deep)', marginBottom: 6 }}>월별 다이빙 캘린더</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-primary-deep)', marginBottom: 6 }}>월별 12개월 시그니처 뱃지 (1월~12월)</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
           {monthlyBadges.map((b) => {
             const locked = !earnedBadgeCodes.has(b.code);
@@ -413,14 +537,14 @@ export function BubuGrowAndBadgesScreen({
               <button
                 key={b.code}
                 type="button"
-                onClick={() => onToast(`[월별] ${b.name} — ${b.desc} (+${b.xp} XP)`)}
+                onClick={() => onToast(`[${b.periodLabel}] ${b.name} — ${b.desc} (+${b.xp} XP)`)}
                 style={{
-                  border: '1.5px solid var(--c-border)',
+                  border: locked ? '1px solid var(--c-border)' : `1.5px solid ${b.accent}`,
                   borderRadius: 14,
-                  padding: '8px 4px',
+                  padding: '8px 3px',
                   textAlign: 'center',
-                  background: locked ? '#F8FBFC' : 'var(--c-surface)',
-                  opacity: locked ? 0.55 : 1,
+                  background: locked ? '#F8FBFC' : '#FFFFFF',
+                  opacity: locked ? 0.52 : 1,
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
@@ -429,9 +553,9 @@ export function BubuGrowAndBadgesScreen({
                 }}
               >
                 <BadgeIcon iconKey={b.iconKey} accent={b.accent} tier="monthly" size={44} locked={locked} />
-                <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--c-primary-deep)' }}>{b.periodLabel}</span>
-                <div style={{ fontSize: 10, fontWeight: 800, lineHeight: '12px', color: 'var(--c-text)' }}>
-                  {b.name.replace(/^2026\.\d{2}\s*/, '')}
+                <span style={{ fontSize: 9, fontWeight: 900, color: locked ? 'var(--c-text-sub)' : b.accent }}>{b.periodLabel}</span>
+                <div style={{ fontSize: 9.5, fontWeight: 800, lineHeight: '12px', color: 'var(--c-text)' }}>
+                  {b.name.replace(/^\d+월\s*/, '')}
                 </div>
               </button>
             );
@@ -439,12 +563,12 @@ export function BubuGrowAndBadgesScreen({
         </div>
       </div>
 
-      {/* 5. SEPARATED BADGE SECTION C: STANDARD LIFETIME COLLECTION */}
-      <div className="card">
+      {/* 6. SEPARATED BADGE SECTION C: STANDARD & COMMUNITY BADGES */}
+      <div className="card" style={{ boxShadow: '0 4px 0 var(--c-border)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
             <AppIcon name="shield" size={17} color="#0D9E88" />
-            <span>일반 다이빙 뱃지 컬렉션</span>
+            <span>일반 · 커뮤니티 뱃지 컬렉션</span>
           </div>
           <span className="pill">{standardEarnedCount} / {standardBadges.length} 획득</span>
         </div>
@@ -452,6 +576,7 @@ export function BubuGrowAndBadgesScreen({
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
           {([
             ['all', '전체'],
+            ['community', '커뮤니티 기여'],
             ['count', '기록'],
             ['species', '생물'],
             ['stamp', '도장'],
@@ -511,6 +636,77 @@ export function BubuGrowAndBadgesScreen({
         </div>
         <div className="legal-note">{t('league.note')}</div>
       </div>
+
+      {/* Membership Plan Comparison Sheet (Free / Plus Monthly / Pro Annual) */}
+      {planModalOpen && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(12,24,31,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 60, padding: 14 }}
+          onClick={(e) => { if (e.target === e.currentTarget) setPlanModalOpen(false); }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 410, margin: 0, maxHeight: '85vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <strong style={{ fontSize: 16 }}>Dive Book 멤버십 플랜 설계</strong>
+              <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setPlanModalOpen(false)}>닫기</button>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 10 }}>
+              안전 경고·수동 로그·도장·커뮤니티 기여는 영구 무료이며, 자동 동기화·오프라인 지형도·클라우드 아카이브를 플랜별로 제공합니다.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {([
+                {
+                  id: 'free' as const,
+                  title: 'Free (영구 무료)',
+                  price: '₩0 / 월',
+                  perks: '무제한 수동 로그(레크/테크/프리) · 14권 생물도감 · 다이브맵 · 강사/리조트 도장 · 커뮤니티 기여/승인 XP',
+                },
+                {
+                  id: 'plus_monthly' as const,
+                  title: 'Plus 월구독',
+                  price: '₩5,900 / 월',
+                  perks: 'Perdix·Suunto·Garmin 무제한 자동 동기화 · AI 생물 자동식별 무제한 · 오프라인 지형도 팩 · 클라우드 사진 500장',
+                },
+                {
+                  id: 'pro_annual' as const,
+                  title: 'Pro 연구독 (30% 할인)',
+                  price: '₩49,000 / 년',
+                  perks: 'Plus 전체 + 무제한 클라우드 아카이브 · My Dive Year 매거진 PDF · 테크니컬 다중가스/감압 프로파일 · 레전드 Bubu 코스메틱',
+                },
+              ]).map((pl) => {
+                const active = subscriptionPlan === pl.id;
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() => {
+                      onChangePlan(pl.id);
+                      onToast(`${pl.title} 프리뷰 모드로 전환했어요!`);
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: 12,
+                      borderRadius: 16,
+                      border: active ? '2px solid #14C7AB' : '1.5px solid var(--c-border)',
+                      background: active ? '#EAFAF7' : '#FFFFFF',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <strong style={{ fontSize: 14, color: 'var(--c-text)' }}>{pl.title}</strong>
+                      <span className="pill" style={{ background: active ? '#14C7AB' : '#FFF3DF', color: active ? '#fff' : '#9B6207' }}>{pl.price}</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--c-text-sub)', lineHeight: '16px' }}>{pl.perks}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ textAlign: 'center', marginTop: 10 }}>
+              <button type="button" className="btn btn-white btn-sm" onClick={() => { setPlanModalOpen(false); onGoWorld(); }}>
+                다이브맵에서 오프라인 팩 보기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

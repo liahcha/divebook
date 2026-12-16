@@ -24,6 +24,9 @@ export const SAFE_XP_KINDS = new Set([
   'species_study',
   'safety_habit',
   'gear_rinse',
+  'upload_site_map',
+  'upload_species_photo',
+  'verify_community',
   'invite',
 ] as const);
 
