@@ -94,14 +94,14 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
               <AppIcon name="sparkle" size={16} color="#0D9E88" />
-              <span>개발·체험용 즉시 로그인</span>
+              <span>체험 계정으로 바로 둘러보기</span>
             </div>
-            <span className="pill" style={{ background: '#fff' }}>오프라인 즉시 가능</span>
+            <span className="pill" style={{ background: '#fff' }}>즉시 시작</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <button type="button" className="btn btn-primary" onClick={() => onLoggedIn(loginAsDevAccount('diver'))}>
               <AppIcon name="scuba" size={18} color="#fff" />
-              <span>개발용 다이버 (스쿠버 100 · 프리 50)</span>
+              <span>다이버 계정 체험 (스쿠버 100 · 프리 50)</span>
             </button>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button type="button" className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={() => onLoggedIn(loginAsDevAccount('instructor'))}>
@@ -124,7 +124,7 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
               <span>계정 로그인 · 회원가입</span>
             </div>
             <span className="pill" style={{ background: isFirebaseConfigured ? 'var(--c-primary-soft)' : '#FFF3DF', color: isFirebaseConfigured ? 'var(--c-primary-deep)' : '#9B6207' }}>
-              {isFirebaseConfigured ? 'Firebase 연결됨' : '로컬 모드'}
+              {isFirebaseConfigured ? '클라우드 동기화' : '기기 저장'}
             </span>
           </div>
 

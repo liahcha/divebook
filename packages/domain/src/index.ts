@@ -6,4 +6,5 @@ export * from './stamp-validator';
 export * from './badges';
 export * from './world-dive-db';
 export * from './marine-books';
+export * from './community-seed';
 export * from './dev-seed';

@@ -5,6 +5,8 @@ export interface OpenSpeciesItem {
   commonEn: string;
   iconicTaxon: string;
   observationsCount: number;
+  minDepthM?: number | null;
+  maxDepthM?: number | null;
   photoUrl: string;
   attribution: string;
   wikipediaUrl: string | null;
@@ -90,7 +92,19 @@ export async function fetchOpenSpeciesCatalog(params: {
     direct.searchParams.set('page', String(params.page ?? 1));
     direct.searchParams.set('locale', params.locale ?? 'ko');
     if (params.q) direct.searchParams.set('q', params.q);
-    else direct.searchParams.set('taxon_id', '47273,47178,39532,47459,47113');
+    else {
+      const fallbackMap: Record<string, string> = {
+        cetaceans: '152870,46308',
+        macro: '47113',
+        shark: '47273',
+        ray: '47273',
+        fish: '47178',
+        coral: '47534',
+        cephalopod: '47459',
+        turtle: '39532',
+      };
+      direct.searchParams.set('taxon_id', fallbackMap[params.group ?? 'all'] ?? '47273,47178,39532,47459,47113,152870');
+    }
 
     const res = await fetch(direct.toString());
     if (res.ok) {

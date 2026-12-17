@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useMemo, useState } from 'react';
 import {
   formatCopy,
-  translateUi,
   WORLD_DIVE_REGIONS,
   type CommunityContribution,
   type DiveRecord,
@@ -13,12 +10,7 @@ import {
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
-import {
-  fetchOpenPhoto,
-  fetchOsmDiveSitesNearby,
-  type OpenPhotoResult,
-  type OsmDiveSiteItem,
-} from '../../lib/open-atlas-api';
+import { fetchOpenPhoto, type OpenPhotoResult } from '../../lib/open-atlas-api';
 
 interface WorldScratchMapScreenProps {
   locale: Locale;
@@ -145,7 +137,7 @@ function DiveSiteTopoSvg({ site, region }: { site: GlobalDiveSite; region: World
         {/* Land Label */}
         <text x="16" y="96" fontSize="11" fontWeight="900" fill="#5A4B38">{region.nameKo}</text>
         <text x="16" y="111" fontSize="9" fontWeight="700" fill="#8C7B65">리프 / 암반 지형</text>
-        <text x="16" y="178" fontSize="8.5" fontWeight="800" fill="#5A4B38">기본 DB 지형도 · {site.depthRange}</text>
+        <text x="16" y="178" fontSize="8.5" fontWeight="800" fill="#5A4B38">수중 지형도 · {site.depthRange}</text>
       </svg>
     </div>
   );
@@ -158,7 +150,6 @@ export function WorldScratchMapScreen({
   initialRegionId,
   onUploadSiteMap,
   onStartLogAtSite,
-  onToast,
 }: WorldScratchMapScreenProps) {
   const [continent, setContinent] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -166,8 +157,6 @@ export function WorldScratchMapScreen({
   const [focusedSiteSlug, setFocusedSiteSlug] = useState<string | null>('manta-point');
   const [resortRatings, setResortRatings] = useState<Record<string, { rating: number; count: number }>>({});
   const [sitePhotos, setSitePhotos] = useState<Record<string, OpenPhotoResult>>({});
-  const [osmSites, setOsmSites] = useState<OsmDiveSiteItem[]>([]);
-  const [loadingOsm, setLoadingOsm] = useState(false);
 
   // Site Topo Map Upload Modal
   const [uploadTopoSite, setUploadTopoSite] = useState<GlobalDiveSite | null>(null);
@@ -175,12 +164,7 @@ export function WorldScratchMapScreen({
   const [topoNote, setTopoNote] = useState<string>('');
   const [topoDepth, setTopoDepth] = useState<string>('');
 
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const layerGroupRef = useRef<L.LayerGroup | null>(null);
-
   const t = (key: string, vars?: Record<string, string | number>) => formatCopy(locale, key, vars);
-  const ui = (key: string, vars?: Record<string, string | number>) => translateUi(locale, key, vars);
 
   // Automatic scratch & per-entry-site dive count from recorded logs
   const diveCountsByRegion = useMemo(() => {
@@ -317,10 +301,9 @@ export function WorldScratchMapScreen({
     };
   }, [activeRegion.id]);
 
-  // Auto-hydrate site photos from Wikimedia Commons
+  // Auto-hydrate site photos
   useEffect(() => {
     let cancelled = false;
-    setOsmSites([]);
     async function loadPhotos() {
       for (const s of activeRegion.sites.slice(0, 4)) {
         const key = `${activeRegion.id}:${s.slug}`;
@@ -337,117 +320,17 @@ export function WorldScratchMapScreen({
     };
   }, [activeRegion.id]);
 
-  // Single Unified Interactive Dive Map (Clean Google-Map Road/Ocean aesthetic, NO 3-mode toggle, NO Satellite!)
-  useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return;
-
-    const map = L.map(mapContainerRef.current, {
-      center: [activeRegion.lat, activeRegion.lng],
-      zoom: Math.max(activeRegion.defaultZoom, 11),
-      zoomControl: true,
-      attributionControl: true,
-      worldCopyJump: true,
-    });
-
-    // Clean, familiar standard map tiles with crisp Google-like road & coastline clarity
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 18,
-    }).addTo(map);
-
-    layerGroupRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      layerGroupRef.current = null;
-    };
-  }, []);
-
-  // Render Entry-Point Pins (Auto-colored once dived) + Smooth Max-Detail Zoom
-  useEffect(() => {
-    const map = mapRef.current;
-    const group = layerGroupRef.current;
-    if (!map || !group) return;
-
-    group.clearLayers();
-
-    for (const r of WORLD_DIVE_REGIONS) {
-      if (r.id === activeRegion.id) continue;
-      const done = scratchedRegions.has(r.id);
-      const marker = L.circleMarker([r.lat, r.lng], {
-        radius: done ? 7 : 5,
-        fillColor: done ? '#14C7AB' : '#8BA4B0',
-        color: '#FFFFFF',
-        weight: 2,
-        fillOpacity: done ? 0.92 : 0.65,
-      });
-      marker.bindTooltip(`${r.nameKo}${done ? ` (완료 ${diveCountsByRegion[r.id]}로그)` : ''}`, { direction: 'top' });
-      marker.on('click', () => {
-        setSelectedRegionId(r.id);
-        setFocusedSiteSlug(r.sites[0]?.slug ?? null);
-      });
-      marker.addTo(group);
-    }
-
-    // Active region's individual entry dive site pins
-    for (const s of activeRegion.sites) {
-      const isFocused = focusedSite?.slug === s.slug;
-      const siteDives = diveCountBySiteSlug[s.slug] ?? 0;
-      const isDived = siteDives > 0;
-
-      if (isDived || isFocused) {
-        L.circleMarker([s.lat, s.lng], {
-          radius: isFocused ? 18 : 14,
-          fillColor: isFocused ? '#FFB02E' : '#14C7AB',
-          color: 'transparent',
-          fillOpacity: 0.26,
-        }).addTo(group);
-      }
-
-      const sitePin = L.circleMarker([s.lat, s.lng], {
-        radius: isFocused ? 11 : isDived ? 9.5 : 8,
-        fillColor: isFocused ? '#FFB02E' : isDived ? '#14C7AB' : '#2A4A72',
-        color: isDived && !isFocused ? '#FFB02E' : '#FFFFFF',
-        weight: 3,
-        fillOpacity: 1,
-      });
-
-      sitePin.bindTooltip(
-        `<strong>${s.name}</strong><br/>${isDived ? `✓ 다이빙 완료 (${siteDives}회)` : '입수 포인트'} · 탭하여 지형도 보기`,
-        { direction: 'top', offset: [0, -6] },
-      );
-
-      sitePin.on('click', () => {
-        setFocusedSiteSlug(s.slug);
-      });
-
-      sitePin.addTo(group);
-    }
-
-    for (const os of osmSites) {
-      const osmPin = L.circleMarker([os.lat, os.lng], {
-        radius: 6,
-        fillColor: '#7B4FD6',
-        color: '#FFFFFF',
-        weight: 2,
-        fillOpacity: 0.9,
-      });
-      osmPin.bindTooltip(`<strong>${os.name}</strong> (OSM 입수 포인트)`, { direction: 'top' });
-      osmPin.addTo(group);
-    }
-
+  // Default Google Maps URL focused on active dive site or region
+  const googleMapsEmbedUrl = useMemo(() => {
+    const lang = locale === 'ko' ? 'ko' : 'en';
     if (focusedSite) {
-      map.flyTo([focusedSite.lat, focusedSite.lng], 13, { duration: 0.6 });
-    } else if (activeRegion.sites.length > 1) {
-      const bounds = L.latLngBounds(activeRegion.sites.map((s) => [s.lat, s.lng] as [number, number]));
-      map.flyToBounds(bounds.pad(0.35), { maxZoom: 13, duration: 0.65 });
-    } else {
-      map.flyTo([activeRegion.lat, activeRegion.lng], Math.max(activeRegion.defaultZoom, 12), { duration: 0.65 });
+      const q = `${focusedSite.lat},${focusedSite.lng}`;
+      return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=14&hl=${lang}&output=embed`;
     }
-  }, [activeRegion, scratchedRegions, diveCountsByRegion, diveCountBySiteSlug, focusedSite, osmSites]);
+    const q = `${activeRegion.lat},${activeRegion.lng}`;
+    const z = Math.max(activeRegion.defaultZoom, 11);
+    return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=${z}&hl=${lang}&output=embed`;
+  }, [activeRegion, focusedSite, locale]);
 
   async function handlePickTopoFile(file: File | null) {
     if (!file) return;
@@ -455,21 +338,6 @@ export function WorldScratchMapScreen({
     const reader = new FileReader();
     reader.onload = () => setTopoPreview(String(reader.result));
     reader.readAsDataURL(webp);
-  }
-
-  async function handleLoadOsmGlobalSites() {
-    setLoadingOsm(true);
-    try {
-      const res = await fetchOsmDiveSitesNearby(activeRegion.lat, activeRegion.lng, 80000);
-      setOsmSites(res.sites);
-      onToast(
-        res.sites.length > 0
-          ? `${activeRegion.nameKo} 반경 80km에서 OSM 입수 포인트 ${res.sites.length}곳을 지도에 추가했어요!`
-          : '현재 지역 주변 OSM 추가 포인트가 없거나 오프라인 상태예요.',
-      );
-    } finally {
-      setLoadingOsm(false);
-    }
   }
 
   const pct = Math.round((scratchedRegions.size / WORLD_DIVE_REGIONS.length) * 100);
@@ -591,20 +459,27 @@ export function WorldScratchMapScreen({
           </div>
         </div>
 
-        {/* Single Unified Interactive Dive Map */}
+        {/* Default Google Maps Embed */}
         <div
-          ref={mapContainerRef}
           style={{
             width: '100%',
             height: 270,
             borderRadius: 16,
             overflow: 'hidden',
             border: '1.5px solid var(--c-border)',
-            zIndex: 1,
+            background: '#E8F3F7',
           }}
-        />
+        >
+          <iframe
+            title={`${focusedSite?.name ?? activeRegion.nameKo} Google Maps`}
+            src={googleMapsEmbedUrl}
+            style={{ width: '100%', height: '100%', border: 0, display: 'block' }}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+        </div>
 
-        {/* Quick Entry Site Selector Pills right under the map */}
+        {/* Quick Entry Site Selector Pills right under Google Maps */}
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginTop: 8, paddingBottom: 2 }}>
           {activeRegion.sites.map((s) => {
             const selected = focusedSite?.slug === s.slug;
@@ -629,15 +504,6 @@ export function WorldScratchMapScreen({
               </button>
             );
           })}
-          <button
-            type="button"
-            className="pill"
-            style={{ cursor: 'pointer', whiteSpace: 'nowrap', border: 'none', background: '#F2ECFC', color: '#5B35AD' }}
-            disabled={loadingOsm}
-            onClick={() => void handleLoadOsmGlobalSites()}
-          >
-            {loadingOsm ? 'OSM 조회중…' : '+ OSM 포인트'}
-          </button>
         </div>
       </div>
 
@@ -689,7 +555,7 @@ export function WorldScratchMapScreen({
                 style={{ width: 58, height: 44, borderRadius: 8, objectFit: 'cover' }}
               />
               <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700 }}>
-                현장 참고 사진 · Wikimedia Commons (CC)
+                현장 참고 사진
               </div>
             </div>
           )}
@@ -773,7 +639,7 @@ export function WorldScratchMapScreen({
         </div>
 
         <div className="legal-note">
-          {t('data.source')} · {t('google.attr')}
+          포인트 좌표와 수심 정보는 참고용입니다. 현지 기상과 가이드 안내를 따라주세요. · {t('google.attr')}
         </div>
       </div>
 
@@ -802,7 +668,7 @@ export function WorldScratchMapScreen({
             <input className="input-box" style={{ marginBottom: 8, fontSize: 13 }} placeholder="수심 구간 / 주요 지형 (예: 8~24m · 남쪽 드롭오프)" value={topoDepth} onChange={(e) => setTopoDepth(e.target.value)} />
             <input className="input-box" style={{ marginBottom: 10, fontSize: 13 }} placeholder="다이버 팁 (입수 동선, 조류 방향, 주의점)" value={topoNote} onChange={(e) => setTopoNote(e.target.value)} />
             <div style={{ fontSize: 10.5, color: 'var(--c-text-sub)', marginBottom: 10 }}>
-              P5 품질 가드: 업로드한 지형도는 다른 다이버/강사의 커뮤니티 승인(3점 이상) 후 공식 사이트 지형도로 승격됩니다.
+              업로드한 지형도는 다른 다이버와 강사의 확인을 거쳐 공식 사이트 지형도로 등록됩니다.
             </div>
             <button
               type="button"

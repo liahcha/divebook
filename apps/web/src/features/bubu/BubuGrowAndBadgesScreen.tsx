@@ -657,7 +657,7 @@ export function BubuGrowAndBadgesScreen({
                   id: 'free' as const,
                   title: 'Free (영구 무료)',
                   price: '₩0 / 월',
-                  perks: '무제한 수동 로그(레크/테크/프리) · 14권 생물도감 · 다이브맵 · 강사/리조트 도장 · 커뮤니티 기여/승인 XP',
+                  perks: '무제한 수동 로그(레크/테크/프리) · 전세계 생물도감 · 다이브맵 · 강사/리조트 도장 · 커뮤니티 함께가요',
                 },
                 {
                   id: 'plus_monthly' as const,
@@ -679,7 +679,7 @@ export function BubuGrowAndBadgesScreen({
                     type="button"
                     onClick={() => {
                       onChangePlan(pl.id);
-                      onToast(`${pl.title} 프리뷰 모드로 전환했어요!`);
+                      onToast(`${pl.title} 플랜으로 변경했어요!`);
                     }}
                     style={{
                       textAlign: 'left',

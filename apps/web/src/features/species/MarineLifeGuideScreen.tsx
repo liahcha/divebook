@@ -3,7 +3,6 @@ import {
   getAllBookSpecies,
   getAllThemedMarineBooks,
   isBookSpeciesEncountered,
-  MARINE_REFERENCE_SOURCES,
   WORLD_DIVE_REGIONS,
   type CommunityContribution,
   type DiveRecord,
@@ -51,7 +50,6 @@ export function MarineLifeGuideScreen({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showRefs, setShowRefs] = useState(false);
 
   // User Photo Upload Modal State
   const [uploadTarget, setUploadTarget] = useState<MarineBookSpecies | null>(null);
@@ -61,7 +59,6 @@ export function MarineLifeGuideScreen({
 
   const [photoMap, setPhotoMap] = useState<Record<string, OpenPhotoResult>>({});
   const [openExtra, setOpenExtra] = useState<OpenSpeciesItem[]>([]);
-  const [openSource, setOpenSource] = useState('iNaturalist Public API · OBIS/GBIF · WoRMS');
   const [loadingOpen, setLoadingOpen] = useState(false);
 
   const allBooks = useMemo(() => getAllThemedMarineBooks(), []);
@@ -182,13 +179,19 @@ export function MarineLifeGuideScreen({
         const group =
           activeBook?.id === 'book-nudibranch'
             ? 'macro'
-            : activeBook?.id === 'book-pelagic-giants' || activeBook?.id === 'book-ocean-indian'
-              ? 'ray'
-              : activeBook?.id === 'book-reef-creatures'
-                ? 'cephalopod'
-                : activeBook?.id === 'book-coral-triangle'
-                  ? 'coral'
-                  : 'all';
+            : activeBook?.id === 'book-cetaceans'
+              ? 'cetaceans'
+              : activeBook?.id === 'book-pelagic-giants' || activeBook?.id === 'book-ocean-indian'
+                ? 'ray'
+                : activeBook?.id === 'book-reef-creatures'
+                  ? 'cephalopod'
+                  : activeBook?.id === 'book-coral-triangle'
+                    ? 'coral'
+                    : activeBook?.id === 'book-pacific-fish' ||
+                        activeBook?.id === 'book-korea-east-asia' ||
+                        activeBook?.id === 'book-gobies-blennies'
+                      ? 'fish'
+                      : 'all';
         const res = await fetchOpenSpeciesCatalog({
           q: searchQuery || undefined,
           group,
@@ -196,7 +199,6 @@ export function MarineLifeGuideScreen({
           locale: locale === 'ko' ? 'ko' : 'en',
         });
         if (!cancelled) {
-          setOpenSource(res.source);
           // Deduplicate against curated species already shown
           const curatedSci = new Set(visibleSpecies.map((s) => s.scientificName.toLowerCase()));
           setOpenExtra(res.items.filter((i) => !curatedSci.has(i.scientificName.toLowerCase())).slice(0, 16));
@@ -370,7 +372,7 @@ export function MarineLifeGuideScreen({
             </span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, margin: '3px 0 7px' }}>
-            전세계 오픈 DB(WoRMS·FishBase·iNaturalist) 자동 연동 · 직접 사진 올리고 +50 XP!
+            로그에 기록한 생물이 자동으로 채워져요 · 직접 사진 올리고 +50 XP
           </div>
           <div style={{ height: 8, borderRadius: 99, background: '#D4EFEA', overflow: 'hidden' }}>
             <div style={{ width: `${overallPct}%`, height: '100%', background: 'linear-gradient(90deg, #14C7AB, #FFB02E)', borderRadius: 99 }} />
@@ -669,13 +671,11 @@ export function MarineLifeGuideScreen({
             {visibleSpecies.map(renderSpeciesCard)}
           </div>
 
-          {/* Automatic Seamless Worldwide Open-DB Species Stream (No Manual Load Button Needed!) */}
+          {/* Seamless Extended Marine Species Grid (Production Copy — Zero Dev/API Labels) */}
           {mainTab === 'all' && (loadingOpen || openExtra.length > 0) && (
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#5B35AD', marginBottom: 8 }}>
-                {loadingOpen
-                  ? '전세계 오픈 DB(iNaturalist·OBIS) 실사 종 자동 통합 중…'
-                  : `전세계 오픈 DB 자동 연동 종 (+${openExtra.length}종 · ${openSource})`}
+              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--c-text)', marginBottom: 8 }}>
+                {loadingOpen ? '해양생물 정보를 불러오는 중…' : '함께 볼 수 있는 해양생물'}
               </div>
               {openExtra.length > 0 && (
                 <div
@@ -687,10 +687,14 @@ export function MarineLifeGuideScreen({
                 >
                   {openExtra.map((item) => {
                     const iconKey = inferSpeciesIconKey(`${item.commonEn} ${item.scientificName}`);
+                    const depthLabel =
+                      typeof item.minDepthM === 'number' && typeof item.maxDepthM === 'number'
+                        ? `수심 ${Math.round(item.minDepthM)}~${Math.round(item.maxDepthM)}m`
+                        : null;
                     return (
                       <div
                         key={`open-${item.id}-${item.scientificName}`}
-                        style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid #D8C7F7', background: '#FFFFFF', display: 'flex', flexDirection: displayStyle === 'list' ? 'row' : 'column' }}
+                        style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid var(--c-border)', background: '#FFFFFF', display: 'flex', flexDirection: displayStyle === 'list' ? 'row' : 'column' }}
                       >
                         <div style={{ position: 'relative', width: displayStyle === 'list' ? 76 : '100%', height: displayStyle === 'list' ? 76 : 98, flexShrink: 0, background: '#0E4B68' }}>
                           <img src={item.photoUrl} alt={item.commonEn} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
@@ -700,9 +704,11 @@ export function MarineLifeGuideScreen({
                         </div>
                         <div style={{ padding: 8, flex: 1 }}>
                           {renderBilingualNames(item)}
-                          <div style={{ fontSize: 9, color: 'var(--c-text-sub)', marginTop: 3 }}>
-                            관찰 {item.observationsCount.toLocaleString()} · CC Open DB
-                          </div>
+                          {depthLabel && (
+                            <div style={{ fontSize: 10, color: '#0D9E88', fontWeight: 800, marginTop: 3 }}>
+                              {depthLabel}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -728,21 +734,8 @@ export function MarineLifeGuideScreen({
         </div>
       )}
 
-      {/* Authoritative Open Marine References Toggle */}
       <div className="legal-note">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>참고 오픈 DB: WoRMS · FishBase · OBIS · iNaturalist · Sea Slug Forum</span>
-          <button type="button" style={{ border: 'none', background: 'none', color: '#0D9E88', fontWeight: 800, fontSize: 11, cursor: 'pointer' }} onClick={() => setShowRefs((v) => !v)}>
-            {showRefs ? '접기' : '출처 상세'}
-          </button>
-        </div>
-        {showRefs && (
-          <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 10.5, lineHeight: '16px' }}>
-            {MARINE_REFERENCE_SOURCES.map((r) => (
-              <li key={r.name}><strong>{r.name}</strong>: {r.desc}</li>
-            ))}
-          </ul>
-        )}
+        도감 정보는 참고용입니다. 보호종·위험종 관찰 시 현지 가이드 안내를 따라주세요.
       </div>
 
       {/* User Species Photo Contribution Modal (Peer-Verified +50 XP!) */}
@@ -770,7 +763,7 @@ export function MarineLifeGuideScreen({
             <input className="input-box" style={{ marginBottom: 8, fontSize: 13 }} placeholder="촬영 수심/환경 (예: 14m · 시야 20m)" value={uploadDepth} onChange={(e) => setUploadDepth(e.target.value)} />
             <input className="input-box" style={{ marginBottom: 10, fontSize: 13 }} placeholder="관찰 메모 (어디서 어떤 행동이었나요?)" value={uploadNote} onChange={(e) => setUploadNote(e.target.value)} />
             <div style={{ fontSize: 10.5, color: 'var(--c-text-sub)', marginBottom: 10 }}>
-              P5 품질 가드: 등록된 사진은 마이페이지 <strong>커뮤니티 검증실</strong>에서 다이버 3점 이상 승인 시 대표 도감 사진으로 공식 승격됩니다.
+              등록한 사진은 커뮤니티 다이버들의 확인을 거쳐 대표 도감 사진으로 반영됩니다.
             </div>
             <button
               type="button"

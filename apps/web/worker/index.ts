@@ -16,9 +16,9 @@ function json(data: unknown, status = 200, cacheSeconds = 0): Response {
   });
 }
 
-// Curated marine taxon IDs in iNaturalist (Sharks & Rays, Ray-finned Fish, Sea Turtles, Cephalopods, Nudibranchs, Corals)
+// Curated marine taxon IDs in iNaturalist (Sharks & Rays, Ray-finned Fish, Sea Turtles, Cephalopods, Nudibranchs, Corals, Whales & Dolphins / Sirenia)
 const MARINE_TAXON_GROUPS: Record<string, string> = {
-  all: '47273,47178,39532,47459,47113,47534',
+  all: '47273,47178,39532,47459,47113,47534,152870',
   ray: '47273',
   shark: '47273',
   fish: '47178',
@@ -26,6 +26,18 @@ const MARINE_TAXON_GROUPS: Record<string, string> = {
   cephalopod: '47459',
   macro: '47113',
   coral: '47534',
+  cetaceans: '152870,46308',
+};
+
+const OBIS_GROUP_TAXON_IDS: Record<string, number> = {
+  cetaceans: 2688, // Cetacea in WoRMS/OBIS
+  shark: 10193,    // Elasmobranchii
+  ray: 10193,
+  macro: 1762,     // Nudibranchia
+  fish: 10194,     // Actinopterygii
+  coral: 1292,     // Anthozoa
+  turtle: 137000,  // Chelonioidea
+  cephalopod: 11707, // Cephalopoda
 };
 
 export default {
@@ -146,26 +158,61 @@ export default {
           }>;
         };
 
+        // Parallel lightweight OBIS v3 marine checklist lookup (adds depth / marine records when available)
+        let obisRecords: Record<string, { minDepth?: number; maxDepth?: number; records?: number }> = {};
+        const obisTaxonId = OBIS_GROUP_TAXON_IDS[group];
+        if (obisTaxonId || q) {
+          try {
+            const obisUrl = q
+              ? `https://api.obis.org/v3/taxon/${encodeURIComponent(q)}`
+              : `https://api.obis.org/v3/checklist?taxonid=${obisTaxonId}&size=40`;
+            const oRes = await fetch(obisUrl, {
+              headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },
+            });
+            if (oRes.ok) {
+              const od = (await oRes.json()) as {
+                results?: Array<{ scientificName?: string; min_depth?: number; max_depth?: number; records?: number }>;
+              };
+              for (const row of od.results ?? []) {
+                if (row.scientificName) {
+                  obisRecords[row.scientificName.toLowerCase()] = {
+                    minDepth: row.min_depth,
+                    maxDepth: row.max_depth,
+                    records: row.records,
+                  };
+                }
+              }
+            }
+          } catch {
+            // non-fatal enrichment
+          }
+        }
+
         const items = (data.results ?? [])
           .filter((r) => Boolean(r.default_photo?.medium_url || r.default_photo?.square_url))
-          .map((r) => ({
-            id: r.id,
-            scientificName: r.name,
-            commonKo: r.preferred_common_name || r.english_common_name || r.name,
-            commonEn: r.english_common_name || r.preferred_common_name || r.name,
-            iconicTaxon: r.iconic_taxon_name ?? 'Marine',
-            observationsCount: r.observations_count ?? 0,
-            photoUrl: r.default_photo?.medium_url || r.default_photo?.square_url || '',
-            attribution: r.default_photo?.attribution || 'iNaturalist Contributors (CC)',
-            wikipediaUrl: r.wikipedia_url || null,
-          }));
+          .map((r) => {
+            const obis = obisRecords[r.name.toLowerCase()];
+            return {
+              id: r.id,
+              scientificName: r.name,
+              commonKo: r.preferred_common_name || r.english_common_name || r.name,
+              commonEn: r.english_common_name || r.preferred_common_name || r.name,
+              iconicTaxon: r.iconic_taxon_name ?? 'Marine',
+              observationsCount: obis?.records ?? r.observations_count ?? 0,
+              minDepthM: obis?.minDepth ?? null,
+              maxDepthM: obis?.maxDepth ?? null,
+              photoUrl: r.default_photo?.medium_url || r.default_photo?.square_url || '',
+              attribution: r.default_photo?.attribution || 'iNaturalist (CC)',
+              wikipediaUrl: r.wikipedia_url || null,
+            };
+          });
 
         return json(
           {
             items,
             total: data.total_results ?? items.length,
             page,
-            source: 'iNaturalist Open Taxa API · GBIF/OBIS (CC License)',
+            source: 'OBIS · iNaturalist',
           },
           200,
           3600,

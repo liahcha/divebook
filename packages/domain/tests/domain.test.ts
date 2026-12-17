@@ -8,9 +8,11 @@ import {
   computeExitTime,
   computeNitroxModM,
   computeSacRateLMin,
+  DEFAULT_FREEDIVE_GOALS,
   DEV_ACCOUNTS,
   DIVE_AGENCIES_BY_TRACK,
   evaluateNewBadges,
+  FREEDIVE_COMPETITIONS,
   generateDevDiverDives,
   generateDevStamps,
   getAllBookSpecies,
@@ -19,6 +21,7 @@ import {
   getWorldCountries,
   MARINE_GUIDE_BOOKS,
   SEED_COMMUNITY_CONTRIBUTIONS,
+  SEED_TOGETHER_POSTS,
   validateStampIssue,
   WORLD_DIVE_REGIONS,
   WORLD_LANGUAGES,
@@ -155,8 +158,8 @@ describe('Dev Accounts & 150-Log Seed Dataset', () => {
     expect(p5.stage).toBe(5);
     expect(BUBU_XP_ACTIVITIES).toHaveLength(5);
     expect(BUBU_COSMETIC_SHOP.length).toBeGreaterThanOrEqual(12);
-    expect(MARINE_GUIDE_BOOKS).toHaveLength(8);
-    expect(getAllBookSpecies().length).toBeGreaterThanOrEqual(120);
+    expect(MARINE_GUIDE_BOOKS.length).toBeGreaterThanOrEqual(10);
+    expect(getAllBookSpecies().length).toBeGreaterThanOrEqual(300);
     const nudiBook = MARINE_GUIDE_BOOKS.find((b) => b.id === 'book-nudibranch')!;
     expect(nudiBook.species.length).toBeGreaterThanOrEqual(24);
   });
@@ -219,5 +222,33 @@ describe('World Dive Atlas, 16-Language i18n & Pro Scuba Utilities', () => {
     expect(computeSacRateLMin({ startBar: 200, endBar: 60, tankLiters: 12, avgDepthM: 15, durationMin: 45 })).toBe(14.9);
     // EAN32 MOD at PO2 1.4 = ((1.4 / 0.32) - 1) * 10 = 33.8m
     expect(computeNitroxModM(32)).toBe(33.8);
+  });
+});
+
+describe('Cetaceans Field Guide, Expanded Fish Atlas, Together Community & Freedive Hub', () => {
+  it('provides dedicated Whales & Cetaceans book and 300+ unique curated marine species across 14+ themed books', () => {
+    const books = getAllThemedMarineBooks();
+    expect(books.length).toBeGreaterThanOrEqual(14);
+    const cetaceans = books.find((b) => b.id === 'book-cetaceans');
+    expect(cetaceans).toBeDefined();
+    expect(cetaceans!.species.length).toBeGreaterThanOrEqual(14);
+    expect(cetaceans!.species.some((s) => s.scientificName === 'Physeter macrocephalus')).toBe(true);
+    expect(getAllBookSpecies().length).toBeGreaterThanOrEqual(300);
+  });
+
+  it('seeds Together community across companion, lightning, and board with scuba/freedive/tech tags', () => {
+    expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'companion')).toBe(true);
+    expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'lightning')).toBe(true);
+    expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'board')).toBe(true);
+    expect(SEED_TOGETHER_POSTS.some((p) => p.diveTags.includes('scuba'))).toBe(true);
+    expect(SEED_TOGETHER_POSTS.some((p) => p.diveTags.includes('freedive'))).toBe(true);
+  });
+
+  it('provides domestic & international freediving competitions and safety-neutral training goals', () => {
+    expect(FREEDIVE_COMPETITIONS.some((c) => c.scope === 'domestic')).toBe(true);
+    expect(FREEDIVE_COMPETITIONS.some((c) => c.scope === 'international')).toBe(true);
+    expect(FREEDIVE_COMPETITIONS.some((c) => c.venueType === 'pool')).toBe(true);
+    expect(FREEDIVE_COMPETITIONS.some((c) => c.venueType === 'depth')).toBe(true);
+    expect(DEFAULT_FREEDIVE_GOALS.length).toBeGreaterThanOrEqual(5);
   });
 });

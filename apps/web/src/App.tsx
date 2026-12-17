@@ -37,6 +37,8 @@ import { SpeciesIcon } from './components/SpeciesIcon';
 import { StampSvg } from './components/StampSvg';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { BubuGrowAndBadgesScreen } from './features/bubu/BubuGrowAndBadgesScreen';
+import { TogetherCommunityScreen } from './features/community/TogetherCommunityScreen';
+import { FreediveHubScreen } from './features/freedive/FreediveHubScreen';
 import { InstaFeedScreen } from './features/logbook/InstaFeedScreen';
 import { ScubaLogComposer } from './features/logbook/ScubaLogComposer';
 import { TourViews } from './features/logbook/TourViews';
@@ -65,6 +67,7 @@ import { loadUserDiveSettings, saveUserDiveSettings } from './lib/user-settings'
 type TabKey =
   | 'feed'
   | 'world'
+  | 'together'
   | 'species'
   | 'tours'
   | 'detail'
@@ -121,7 +124,7 @@ export function App() {
   const [buddyModal, setBuddyModal] = useState<{ dive: DiveRecord; buddy: BuddyTag } | null>(null);
   const [accountModal, setAccountModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [workerStatus, setWorkerStatus] = useState<string>('Edge');
+  const [workerStatus, setWorkerStatus] = useState<string>('온라인');
   const [xp, setXp] = useState(4820);
   const [pearls, setPearls] = useState(420);
   const [justLeveledUp, setJustLeveledUp] = useState(false);
@@ -192,9 +195,9 @@ export function App() {
     fetch('/api/health')
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { status?: string } | null) => {
-        setWorkerStatus(data?.status === 'ok' ? 'Worker OK' : 'Local');
+        setWorkerStatus(data?.status === 'ok' ? '온라인' : '기기 저장');
       })
-      .catch(() => setWorkerStatus('Offline'));
+      .catch(() => setWorkerStatus('오프라인'));
 
     return () => {
       window.removeEventListener('online', onOnline);
@@ -223,20 +226,6 @@ export function App() {
     const timer = setInterval(() => setQrSec((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
   }, [qrCode, qrSec]);
-
-  const freediveLogs = useMemo(() => dives.filter((d) => d.mode === 'freedive'), [dives]);
-
-  const freedivePBs = useMemo(() => {
-    const pb = { CWT: -38, FIM: -31, STA: 252, DYN: 86 };
-    for (const d of freediveLogs) {
-      if (!d.buddyPresent || d.freediveValue === undefined) continue;
-      if (d.freediveDiscipline === 'CWT' && d.freediveValue < pb.CWT) pb.CWT = d.freediveValue;
-      if (d.freediveDiscipline === 'FIM' && d.freediveValue < pb.FIM) pb.FIM = d.freediveValue;
-      if (d.freediveDiscipline === 'STA' && d.freediveValue > pb.STA) pb.STA = d.freediveValue;
-      if (d.freediveDiscipline === 'DYN' && d.freediveValue > pb.DYN) pb.DYN = d.freediveValue;
-    }
-    return pb;
-  }, [freediveLogs]);
 
   const earnedBadgeCodes = useMemo(() => {
     const set = new Set<string>(['first_dive', 'quiz_streak_7', 'streak_log_4w', 'cleanup_1', 'limit_2026_12_eco', ...extraEarnedBadges]);
@@ -740,7 +729,7 @@ export function App() {
               onClick={async () => {
                 const res = await flushSyncQueueToFirebase(profile.id);
                 await refreshLocal(profile.id);
-                showToast(res.synced > 0 ? `${res.synced}건 Firebase 동기화 완료` : '로컬 오프라인 저장 상태 (Firebase 계정 로그인 시 자동 동기화)');
+                showToast(res.synced > 0 ? `${res.synced}건 동기화 완료` : '기기에 안전하게 저장되었어요.');
               }}
             >
               동기화
@@ -1333,7 +1322,7 @@ export function App() {
             <div className="card">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, marginBottom: 8 }}>
                 <AppIcon name="shield" size={16} color="#0D9E88" />
-                <span>Worker R1~R10 거부 케이스 실테스트</span>
+                <span>도장 발급 보안 검증</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 {['DJ-STAMP-409', 'DJ-STAMP-410', 'DJ-STAMP-403', 'DJ-STAMP-429', 'DJ-STAMP-412', 'DJ-STAMP-451'].map((code) => (
@@ -1482,35 +1471,29 @@ export function App() {
           </div>
         )}
 
-        {/* 10. FREEDIVING */}
+        {/* 10. FREEDIVING TRAINING GOALS & COMPETITIONS HUB */}
         {tab === 'freedive' && (
-          <>
-            <div className="card card-danger" style={{ fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-              <AppIcon name="warn" size={18} color="#842029" />
-              <span>{t('freedive.warn')}</span>
-            </div>
-            <div className="card" style={{ textAlign: 'center', borderColor: 'var(--c-purple)', background: '#F2ECFC' }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-purple)' }}>CWT Personal Best (버디 동반 세션 기준)</div>
-              <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--c-purple)', margin: '4px 0 10px' }}>{freedivePBs.CWT}m</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
-                <div style={{ background: '#fff', borderRadius: 12, padding: 8 }}><strong>{freedivePBs.FIM}m</strong><div style={{ fontSize: 11 }}>FIM</div></div>
-                <div style={{ background: '#fff', borderRadius: 12, padding: 8 }}><strong>{Math.floor(freedivePBs.STA / 60)}:{String(freedivePBs.STA % 60).padStart(2, '0')}</strong><div style={{ fontSize: 11 }}>STA</div></div>
-                <div style={{ background: '#fff', borderRadius: 12, padding: 8 }}><strong>{freedivePBs.DYN}m</strong><div style={{ fontSize: 11 }}>DYN</div></div>
-              </div>
-            </div>
-            <div className="card">
-              <strong style={{ display: 'block', marginBottom: 8 }}>프리다이빙 세션 ({freediveLogs.length}건)</strong>
-              {freediveLogs.slice(0, 8).map((d) => (
-                <div key={d.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--c-border)', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>
-                    <strong>{d.site}</strong> ({d.freediveDiscipline})
-                    {!d.buddyPresent && <span style={{ color: 'var(--c-danger)', fontWeight: 800 }}> · 솔로(랭킹 제외)</span>}
-                  </span>
-                  <span style={{ fontWeight: 800 }}>{d.date}</span>
-                </div>
-              ))}
-            </div>
-          </>
+          <FreediveHubScreen
+            dives={dives}
+            locale={locale}
+            onLogNewFreedive={() => {
+              setMode('freedive');
+              setComposerContext({});
+              setTab('log');
+            }}
+            onNotify={showToast}
+            onRewardXp={(amt, reason) => awardSafeXpAndPearls(amt, 'community_verify', Math.max(5, Math.round(amt / 2)), `${reason} (+${amt} XP)`)}
+          />
+        )}
+
+        {/* 11. TOGETHER COMMUNITY (동행 매칭 · 번개 모임 · 게시판) */}
+        {tab === 'together' && (
+          <TogetherCommunityScreen
+            profile={profile}
+            locale={locale}
+            onNotify={showToast}
+            onRewardXp={(amt, reason) => awardSafeXpAndPearls(amt, 'community_verify', Math.max(5, Math.round(amt / 2)), `${reason} (+${amt} XP)`)}
+          />
         )}
       </main>
 
@@ -1600,15 +1583,15 @@ export function App() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button className="btn btn-primary" onClick={() => { setSession(loginAsDevAccount('diver')); setTab('feed'); setAccountModal(false); }}>
                 <AppIcon name="scuba" size={18} color="#fff" />
-                <span>개발용 다이버 (150로그)</span>
+                <span>다이버 계정 (150로그)</span>
               </button>
               <button className="btn btn-white" onClick={() => { setSession(loginAsDevAccount('instructor')); setTab('stamps'); setAccountModal(false); }}>
                 <AppIcon name="stamp" size={17} color="#C2621F" />
-                <span>개발용 강사 (Daniel K.)</span>
+                <span>강사 계정 (Daniel K.)</span>
               </button>
               <button className="btn btn-white" onClick={() => { setSession(loginAsDevAccount('resort')); setTab('stamps'); setAccountModal(false); }}>
                 <AppIcon name="resort" size={17} color="#0D9E88" />
-                <span>개발용 리조트 오너 (Penida Blue)</span>
+                <span>리조트 계정 (Penida Blue)</span>
               </button>
               <button className="btn btn-white" onClick={() => { setTab('settings'); setAccountModal(false); }}>
                 <AppIcon name="settings" size={17} />
@@ -1627,7 +1610,22 @@ export function App() {
         </div>
       )}
 
-      {/* Refined Bespoke-Icon Bottom Tab Bar */}
+      {/* Floating Action Button for Instant New Dive Log */}
+      {tab !== 'log' && (
+        <button
+          type="button"
+          className="tab-fab"
+          aria-label="New Dive Log"
+          onClick={() => {
+            setComposerContext({});
+            setTab('log');
+          }}
+        >
+          <AppIcon name="plus" size={26} color="#fff" />
+        </button>
+      )}
+
+      {/* 5-Tab Bottom Navigation: 피드 · 다이브맵 · 함께가요 · 도감 · 마이 */}
       <nav className="tab-bar" aria-label="Main Tabs">
         <button className={`tab-btn ${tab === 'feed' || tab === 'tours' || tab === 'detail' ? 'active' : ''}`} onClick={() => setTab('feed')}>
           <AppIcon name="feed" size={20} />
@@ -1637,8 +1635,9 @@ export function App() {
           <AppIcon name="world" size={20} />
           <span style={{ marginTop: 2 }}>{ui('nav.world')}</span>
         </button>
-        <button className="tab-fab" aria-label="New Dive Log" onClick={() => { setComposerContext({}); setTab('log'); }}>
-          <AppIcon name="plus" size={26} color="#fff" />
+        <button className={`tab-btn ${tab === 'together' ? 'active' : ''}`} onClick={() => setTab('together')}>
+          <AppIcon name="users" size={20} />
+          <span style={{ marginTop: 2 }}>{ui('nav.together')}</span>
         </button>
         <button
           className={`tab-btn ${(isInstructor || isResort ? tab === 'stamps' || tab === 'stampEditor' : tab === 'species') ? 'active' : ''}`}

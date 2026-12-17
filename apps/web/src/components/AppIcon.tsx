@@ -41,6 +41,11 @@ export type AppIconName =
   | 'moon'
   | 'sun'
   | 'edit'
+  | 'users'
+  | 'trophy'
+  | 'bolt'
+  | 'chat'
+  | 'target'
   | 'back';
 
 interface AppIconProps {
@@ -307,6 +312,40 @@ export function AppIcon({ name, size = 18, color = 'currentColor', accent = '#14
         );
       case 'edit':
         return <path d="M 4 20 H 8 L 19 9 L 15 5 L 4 16 Z M 13.5 6.5 L 17.5 10.5" {...stroke} fill={accent} fillOpacity="0.12" />;
+      case 'users':
+        return (
+          <g {...stroke}>
+            <circle cx="9" cy="8.5" r="3.2" fill={accent} fillOpacity="0.22" />
+            <path d="M 3.5 19 C 3.5 15.8 6 14 9 14 C 12 14 14.5 15.8 14.5 19" />
+            <circle cx="16.5" cy="9.5" r="2.5" />
+            <path d="M 15.5 14.5 C 18.2 14.7 20.5 16.3 20.5 19" />
+          </g>
+        );
+      case 'trophy':
+        return (
+          <g {...stroke}>
+            <path d="M 7 4 H 17 V 9 C 17 12.3 14.8 14.5 12 14.5 C 9.2 14.5 7 12.3 7 9 Z" fill="#FFB02E" fillOpacity="0.24" />
+            <path d="M 7 6 H 4.5 C 4.5 9.2 5.6 10.5 7.2 10.8 M 17 6 H 19.5 C 19.5 9.2 18.4 10.5 16.8 10.8" />
+            <path d="M 12 14.5 V 18.5 M 8.5 19.5 H 15.5" />
+          </g>
+        );
+      case 'bolt':
+        return <path d="M 13 2.5 L 5.5 13 H 11.5 L 10.5 21.5 L 18.5 11 H 12.5 Z" {...stroke} fill="#FFB02E" fillOpacity="0.28" />;
+      case 'chat':
+        return (
+          <g {...stroke}>
+            <path d="M 4 6.5 C 4 5.1 5.1 4 6.5 4 H 17.5 C 18.9 4 20 5.1 20 6.5 V 14.5 C 20 15.9 18.9 17 17.5 17 H 9 L 4.5 20.2 V 17 C 4.2 16.5 4 15.6 4 14.5 Z" fill={accent} fillOpacity="0.14" />
+            <path d="M 8 9.5 H 16 M 8 13 H 13" />
+          </g>
+        );
+      case 'target':
+        return (
+          <g {...stroke}>
+            <circle cx="12" cy="12" r="8.5" fill={accent} fillOpacity="0.12" />
+            <circle cx="12" cy="12" r="4.8" />
+            <circle cx="12" cy="12" r="1.6" fill={accent} />
+          </g>
+        );
       case 'back':
       default:
         return <path d="M 15 6 L 9 12 L 15 18" {...stroke} strokeWidth={2.4} />;

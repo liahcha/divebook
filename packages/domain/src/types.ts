@@ -243,6 +243,67 @@ export interface StampRequestRecord {
   state: 'pending' | 'approved' | 'rejected';
 }
 
+export type TogetherCategory = 'companion' | 'lightning' | 'board';
+
+export interface TogetherComment {
+  id: string;
+  authorName: string;
+  authorHandle: string;
+  text: string;
+  createdAtLabel: string;
+}
+
+export interface TogetherPost {
+  id: string;
+  category: TogetherCategory;
+  diveTags: DiveMode[]; // 'scuba' | 'freedive' | 'technical'
+  title: string;
+  body: string;
+  location: string;
+  country?: string;
+  dateRange?: string; // e.g., '2027.01.18 ~ 01.22' or '오늘 오후 7시'
+  maxMembers?: number;
+  currentMembers?: number;
+  joinedByMe?: boolean;
+  levelRequirement?: string;
+  authorName: string;
+  authorHandle: string;
+  authorBadge?: string;
+  createdAtLabel: string;
+  likes: number;
+  likedByMe?: boolean;
+  comments: TogetherComment[];
+}
+
+export interface FreediveCompetition {
+  id: string;
+  nameKo: string;
+  nameEn: string;
+  org: 'AIDA' | 'CMAS' | 'Molchanovs' | 'SSI';
+  scope: 'domestic' | 'international';
+  venueType: 'pool' | 'depth';
+  location: string;
+  countryCode: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;
+  disciplines: FreediveDiscipline[];
+  registrationStatus: 'open' | 'upcoming' | 'closing_soon';
+  entryRequirement: string;
+  highlightNote: string;
+  officialUrl: string;
+}
+
+export interface FreediveTrainingGoal {
+  id: string;
+  title: string;
+  category: 'co2_o2' | 'equalization' | 'technique' | 'safety' | 'mobility';
+  unit: string; // e.g. '회', '분', '세션'
+  targetCount: number;
+  completedCount: number;
+  note: string;
+  lastCheckedDate?: string;
+}
+
 export const INK_PRESETS: Record<StampInk, { name: string; hex: string }> = {
   coral:    { name: '코랄',     hex: '#C2621F' },
   navy:     { name: '네이비',   hex: '#2A4A72' },

@@ -1,4 +1,11 @@
 import type { SpeciesIconKey } from './world-dive-db';
+import {
+  EXTRA_GOBIES_BLENNIES,
+  EXTRA_KOREA_EAST_ASIA_FISHES,
+  EXTRA_PACIFIC_REEF_FISHES,
+  EXTRA_SEAHORSE_FROGFISH,
+  EXTRA_SHARKS_RAYS,
+} from './marine-books-catalog';
 
 export type MarineCategory =
   | 'nudibranch'
@@ -117,7 +124,51 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
       { id: 'fg-clown', bookId: 'book-seahorse-pipefish', scientificName: 'Antennarius maculatus', commonEn: 'Warty Clown Frogfish', commonKo: '광대 프로그피쉬', family: 'Antennariidae', category: 'seahorse', iconKey: 'frogfish', regions: ['렘베', '보홀', '라자 암팟'] },
       { id: 'sh-dragon', bookId: 'book-seahorse-pipefish', scientificName: 'Eurypegasus draconis', commonEn: 'Short Dragonfish (Seamoth)', commonKo: '쇼트 드래곤피쉬 (바다나방)', family: 'Pegasidae', category: 'seahorse', iconKey: 'seahorse', regions: ['렘베', '아닐라오', '홍해'] },
       { id: 'sh-ambon', bookId: 'book-seahorse-pipefish', scientificName: 'Pteroidichthys ambonensis', commonEn: 'Ambon Scorpionfish', commonKo: '암본 스콜피온피쉬', family: 'Scorpaenidae', category: 'seahorse', iconKey: 'frogfish', regions: ['렘베', '아닐라오'], isHazardous: true },
+      ...EXTRA_SEAHORSE_FROGFISH,
     ],
+  },
+  {
+    id: 'book-cetaceans',
+    axis: 'taxonomy',
+    titleKo: '고래 · 돌고래 · 해양포유류 도감',
+    titleEn: 'Whales, Dolphins & Marine Mammals',
+    subtitleKo: '혹등고래·향유고래·범고래·남방큰돌고래·스피너돌고래·듀공 전세계 고래류 도감',
+    regionTag: '전세계 대양 · 모레아 · 제주 · 도미니카',
+    accent: '#1B4D7E',
+    coverGradient: 'linear-gradient(135deg, #08203E 0%, #1B4D7E 55%, #5FB6D9 100%)',
+    coverIcon: 'whale',
+    openDbTaxonId: '152870',
+    species: [
+      { id: 'cet-humpback', bookId: 'book-cetaceans', scientificName: 'Megaptera novaeangliae', commonEn: 'Humpback Whale', commonKo: '혹등고래', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['모레아', '통가', '오키나와', '소코로'], isProtected: true },
+      { id: 'cet-sperm', bookId: 'book-cetaceans', scientificName: 'Physeter macrocephalus', commonEn: 'Sperm Whale', commonKo: '향유고래 (향고래)', family: 'Physeteridae', category: 'mammal', iconKey: 'whale', regions: ['도미니카', '모리셔스', '아조레스', '스리랑카'], isProtected: true },
+      { id: 'cet-orca', bookId: 'book-cetaceans', scientificName: 'Orcinus orca', commonEn: 'Orca (Killer Whale)', commonKo: '범고래', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['노르웨이 트롬쇠', '바하 칼리포르니아', '뉴질랜드'], isProtected: true },
+      { id: 'cet-blue', bookId: 'book-cetaceans', scientificName: 'Balaenoptera musculus', commonEn: 'Blue Whale', commonKo: '대왕고래 (흰긴수염고래)', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['스리랑카', '멕시코 로레토', '캘리포니아'], isProtected: true },
+      { id: 'cet-minke', bookId: 'book-cetaceans', scientificName: 'Balaenoptera acutorostrata', commonEn: 'Dwarf Minke Whale', commonKo: '드워프 밍크고래', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['호주 그레이트 배리어 리프', '동해'], isProtected: true },
+      { id: 'cet-pilot', bookId: 'book-cetaceans', scientificName: 'Globicephala macrorhynchus', commonEn: 'Short-finned Pilot Whale', commonKo: '들쇠고래 (파일럿 웨일)', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['테네리페', '하와이 코나', '아조레스'], isProtected: true },
+      { id: 'cet-beluga', bookId: 'book-cetaceans', scientificName: 'Delphinapterus leucas', commonEn: 'Beluga Whale', commonKo: '벨루가 (흰고래)', family: 'Monodontidae', category: 'mammal', iconKey: 'whale', regions: ['북극해', '캐나다 허드슨만'], isProtected: true },
+      { id: 'cet-bryde', bookId: 'book-cetaceans', scientificName: 'Balaenoptera edeni', commonEn: "Bryde's Whale", commonKo: '브라이드고래', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['태국만', '남아공 사딘런', '바하 칼리포르니아'], isProtected: true },
+      { id: 'cet-fin', bookId: 'book-cetaceans', scientificName: 'Balaenoptera physalus', commonEn: 'Fin Whale', commonKo: '참고래 (긴수염고래)', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['지중해', '북대서양', '바하 칼리포르니아'], isProtected: true },
+      { id: 'cet-gray', bookId: 'book-cetaceans', scientificName: 'Eschrichtius robustus', commonEn: 'Gray Whale', commonKo: '귀신고래', family: 'Eschrichtiidae', category: 'mammal', iconKey: 'whale', regions: ['멕시코 바하 라군', '북태평양'], isProtected: true },
+      { id: 'cet-indopacific-dolphin', bookId: 'book-cetaceans', scientificName: 'Tursiops aduncus', commonEn: 'Indo-Pacific Bottlenose Dolphin', commonKo: '제주 남방큰돌고래', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['제주 대정', '일본 미쿠라지마', '이집트 홍해'], isProtected: true },
+      { id: 'cet-bottlenose', bookId: 'book-cetaceans', scientificName: 'Tursiops truncatus', commonEn: 'Common Bottlenose Dolphin', commonKo: '큰돌고래', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['랑기로아', '바하마', '하와이', '홍해'], isProtected: true },
+      { id: 'cet-spinner', bookId: 'book-cetaceans', scientificName: 'Stenella longirostris', commonEn: 'Spinner Dolphin', commonKo: '스피너 돌고래 (긴부리돌고래)', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['이집트 사타야', '하와이', '몰디브', '발리 로비나'], isProtected: true },
+      { id: 'cet-spotted', bookId: 'book-cetaceans', scientificName: 'Stenella frontalis', commonEn: 'Atlantic Spotted Dolphin', commonKo: '대서양 점박이돌고래', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['바하마 비미니', '아조레스'], isProtected: true },
+      { id: 'cet-dugong', bookId: 'book-cetaceans', scientificName: 'Dugong dugon', commonEn: 'Dugong', commonKo: '듀공 (인어의 모델)', family: 'Dugongidae', category: 'mammal', iconKey: 'whale', regions: ['홍해 마르사 알람', '필리핀 부수앙가', '팔라우'], isProtected: true },
+      { id: 'cet-manatee', bookId: 'book-cetaceans', scientificName: 'Trichechus manatus', commonEn: 'West Indian Manatee', commonKo: '매너티 (서인도바다소)', family: 'Trichechidae', category: 'mammal', iconKey: 'whale', regions: ['미국 플로리다 크리스탈리버', '벨리즈'], isProtected: true },
+    ],
+  },
+  {
+    id: 'book-gobies-blennies',
+    axis: 'taxonomy',
+    titleKo: '고비 · 베도라치 · 마크로 어류 도감',
+    titleEn: 'Gobies, Blennies & Micro Reef Fishes',
+    subtitleKo: '공생 새우고비·파이어고비·블레니·샌드다이버 등 모래밭·산호 틈새 어류',
+    regionTag: '아닐라오 · 렘베 · 오키나와 · 제주',
+    accent: '#0D9E88',
+    coverGradient: 'linear-gradient(135deg, #0D6E7A 0%, #0D9E88 58%, #FFB02E 100%)',
+    coverIcon: 'clownfish',
+    openDbTaxonId: '47178',
+    species: [...EXTRA_GOBIES_BLENNIES],
   },
   {
     id: 'book-pacific-fish',
@@ -151,6 +202,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
       { id: 'pf-clowntrig', bookId: 'book-pacific-fish', scientificName: 'Balistoides conspicillum', commonEn: 'Clown Triggerfish', commonKo: '광대 트리거피쉬', family: 'Balistidae', category: 'fish', iconKey: 'clownfish', regions: ['팔라우', '인도네시아', '몰디브'] },
       { id: 'pf-cleaner', bookId: 'book-pacific-fish', scientificName: 'Labroides dimidiatus', commonEn: 'Bluestreak Cleaner Wrasse', commonKo: '청소놀래기', family: 'Labridae', category: 'fish', iconKey: 'clownfish', regions: ['전세계 열대 산호초'] },
       { id: 'pf-lionfish', bookId: 'book-pacific-fish', scientificName: 'Pterois volitans', commonEn: 'Red Lionfish', commonKo: '쏠배감펭 (라이언피쉬)', family: 'Scorpaenidae', category: 'fish', iconKey: 'frogfish', regions: ['인도·태평양', '홍해'], isHazardous: true },
+      ...EXTRA_PACIFIC_REEF_FISHES,
     ],
   },
   {
@@ -231,6 +283,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
       { id: 'kr-blenny', bookId: 'book-korea-east-asia', scientificName: 'Petroscirtes breviceps', commonEn: 'Black-banded Blenny', commonKo: '두줄베도라치', family: 'Blenniidae', category: 'fish', iconKey: 'clownfish', regions: ['제주도', '남해'] },
       { id: 'kr-hammerhead', bookId: 'book-korea-east-asia', scientificName: 'Sphyrna lewini', commonEn: 'Scalloped Hammerhead', commonKo: '귀상어 (해머헤드)', family: 'Sphyrnidae', category: 'shark', iconKey: 'hammerhead', regions: ['일본 미코모토', '대만 그린아일랜드', '갈라파고스'], isProtected: true },
       { id: 'kr-seahorse', bookId: 'book-korea-east-asia', scientificName: 'Hippocampus coronatus', commonEn: 'Crowned Seahorse', commonKo: '왕관해마', family: 'Syngnathidae', category: 'seahorse', iconKey: 'seahorse', regions: ['제주도', '남해'], isProtected: true },
+      ...EXTRA_KOREA_EAST_ASIA_FISHES,
     ],
   },
   {
@@ -258,6 +311,7 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
       { id: 'pg-humpback', bookId: 'book-pelagic-giants', scientificName: 'Megaptera novaeangliae', commonEn: 'Humpback Whale', commonKo: '혹등고래', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['모레아', '오키나와', '소코로', '남아공'], isProtected: true },
       { id: 'pg-minke', bookId: 'book-pelagic-giants', scientificName: 'Balaenoptera acutorostrata', commonEn: 'Dwarf Minke Whale', commonKo: '드워프 밍크고래', family: 'Balaenopteridae', category: 'mammal', iconKey: 'whale', regions: ['호주 그레이트 배리어 리프'], isProtected: true },
       { id: 'pg-dolphin', bookId: 'book-pelagic-giants', scientificName: 'Tursiops truncatus', commonEn: 'Bottlenose Dolphin', commonKo: '큰돌고래', family: 'Delphinidae', category: 'mammal', iconKey: 'whale', regions: ['랑기로아', '홍해', '하와이'], isProtected: true },
+      ...EXTRA_SHARKS_RAYS,
     ],
   },
   {
@@ -288,7 +342,17 @@ export const MARINE_GUIDE_BOOKS: MarineGuideBook[] = [
 ];
 
 export function getAllBookSpecies(): MarineBookSpecies[] {
-  return MARINE_GUIDE_BOOKS.flatMap((b) => b.species);
+  const seen = new Set<string>();
+  const out: MarineBookSpecies[] = [];
+  for (const b of MARINE_GUIDE_BOOKS) {
+    for (const sp of b.species) {
+      const k = sp.scientificName.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(sp);
+    }
+  }
+  return out;
 }
 
 /**
