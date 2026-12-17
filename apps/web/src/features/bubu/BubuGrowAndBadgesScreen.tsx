@@ -11,13 +11,17 @@ import {
   type DevAccountProfile,
   type Locale,
   type SubscriptionPlan,
+  type UserDiveSettings,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { BadgeIcon } from '../../components/BadgeIcon';
 import { BubuSvg, FriendSvg } from '../../components/BubuSvg';
+import type { ImportedComputerDive } from '../../lib/dive-computer';
+import { SettingsScreen } from '../settings/SettingsScreen';
 
 interface BubuGrowAndBadgesScreenProps {
   profile: DevAccountProfile;
+  settings: UserDiveSettings;
   locale: Locale;
   diveCount: number;
   stampCount: number;
@@ -34,6 +38,11 @@ interface BubuGrowAndBadgesScreenProps {
   onReviewContribution: (id: string, vote: 'approve' | 'reject') => void;
   onClaimXpActivity: (act: BubuXpActivity) => void;
   onEquipOrBuyCosmetic: (slot: keyof BubuCosmetics, value: string, cost: number, name: string) => void;
+  onUpdateProfile: (next: DevAccountProfile) => void;
+  onChangeLocale: (lang: string) => void;
+  onSaveSettings: (next: UserDiveSettings) => void;
+  onImportToNewLog: (dive: ImportedComputerDive) => void;
+  onLogout: () => void;
   onGoStamps: () => void;
   onGoWorld: () => void;
   onGoSettings: () => void;
@@ -50,6 +59,7 @@ const STAGE_ROADMAP = [
 
 export function BubuGrowAndBadgesScreen({
   profile,
+  settings,
   locale,
   diveCount,
   stampCount,
@@ -66,11 +76,16 @@ export function BubuGrowAndBadgesScreen({
   onReviewContribution,
   onClaimXpActivity,
   onEquipOrBuyCosmetic,
+  onUpdateProfile,
+  onChangeLocale,
+  onSaveSettings,
+  onImportToNewLog,
+  onLogout,
   onGoStamps,
   onGoWorld,
-  onGoSettings,
   onToast,
 }: BubuGrowAndBadgesScreenProps) {
+  const [myTab, setMyTab] = useState<'bubu' | 'profile' | 'settings'>('bubu');
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [wardrobeSlot, setWardrobeSlot] = useState<keyof BubuCosmetics>('head');
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -97,8 +112,157 @@ export function BubuGrowAndBadgesScreen({
 
   return (
     <div>
+      {/* DUOLINGO-STYLE STICKY 3-PILL MY PAGE NAVIGATION */}
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 18,
+          background: 'var(--c-bg)',
+          paddingTop: 2,
+          paddingBottom: 10,
+          marginBottom: 8,
+        }}
+      >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr 1fr',
+            gap: 6,
+            background: '#E7F3F6',
+            padding: 5,
+            borderRadius: 18,
+            border: '1.5px solid #D1E7EE',
+          }}
+        >
+          {([
+            { id: 'bubu' as const, label: '부부 · 뱃지', icon: 'bubu' as const },
+            { id: 'profile' as const, label: '프로필 · 자격', icon: 'user' as const },
+            { id: 'settings' as const, label: '설정 · 장비', icon: 'settings' as const },
+          ]).map((tb) => {
+            const active = myTab === tb.id;
+            return (
+              <button
+                key={tb.id}
+                type="button"
+                onClick={() => setMyTab(tb.id)}
+                style={{
+                  minHeight: 40,
+                  borderRadius: 13,
+                  border: active ? '1.5px solid #14C7AB' : '1.5px solid transparent',
+                  background: active ? '#FFFFFF' : 'transparent',
+                  color: active ? '#0D9E88' : '#5B7885',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 4,
+                  boxShadow: active ? '0 3px 0 #C8ECE5' : 'none',
+                }}
+              >
+                <AppIcon name={tb.icon} size={15} color={active ? '#0D9E88' : '#6F8B98'} />
+                <span>{tb.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* MY TAB 2: INLINE PROFILE & LICENSES */}
+      {myTab === 'profile' && (
+        <div>
+          <div
+            className="card"
+            style={{
+              background: 'linear-gradient(135deg, #EAFAF7 0%, #FFF8EC 100%)',
+              borderColor: '#14C7AB',
+              boxShadow: '0 4px 0 #CFEAE5',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '12px 14px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <BubuSvg stage={progress.stage} expression="happy" size={52} cosmetics={cosmetics} />
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 900 }}>{profile.displayName} 다이버 카드</div>
+                <div style={{ fontSize: 11.5, color: 'var(--c-text-sub)', fontWeight: 700 }}>
+                  받은 도장 {stampCount}개 · 보유 자격 {(profile.licenses ?? []).length || 1}개
+                </div>
+              </div>
+            </div>
+            <button type="button" className="btn-3d btn-amber" style={{ width: 'auto', minHeight: 36, padding: '6px 11px', fontSize: 11.5 }} onClick={onGoStamps}>
+              도장함 ▸
+            </button>
+          </div>
+          <SettingsScreen
+            profile={profile}
+            settings={settings}
+            locale={locale}
+            embedded
+            section="profile"
+            onUpdateProfile={onUpdateProfile}
+            onChangeLocale={onChangeLocale}
+            onSaveSettings={onSaveSettings}
+            onBack={() => setMyTab('bubu')}
+            onImportToNewLog={onImportToNewLog}
+            onLogout={onLogout}
+            onToast={onToast}
+          />
+        </div>
+      )}
+
+      {/* MY TAB 3: INLINE SETTINGS, COMPUTER, LANGUAGE & MEMBERSHIP */}
+      {myTab === 'settings' && (
+        <div>
+          <div
+            className="card"
+            style={{
+              background: 'linear-gradient(135deg, #FFF7E8 0%, #FFFFFF 100%)',
+              borderColor: '#FFB02E',
+              boxShadow: '0 4px 0 #F2D7A4',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              padding: '12px 14px',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#9B6207' }}>멤버십 플랜</div>
+              <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--c-text)' }}>{planLabel}</div>
+            </div>
+            <button type="button" className="btn-3d btn-amber" style={{ width: 'auto', minHeight: 38, padding: '7px 13px', fontSize: 12 }} onClick={() => setPlanModalOpen(true)}>
+              플랜 보기 ▸
+            </button>
+          </div>
+          <SettingsScreen
+            profile={profile}
+            settings={settings}
+            locale={locale}
+            embedded
+            section="settings"
+            onUpdateProfile={onUpdateProfile}
+            onChangeLocale={onChangeLocale}
+            onSaveSettings={onSaveSettings}
+            onBack={() => setMyTab('bubu')}
+            onImportToNewLog={onImportToNewLog}
+            onLogout={onLogout}
+            onToast={onToast}
+          />
+        </div>
+      )}
+
+      {/* MY TAB 1: ADORABLE DUOLINGO-STYLE BUBU PLAYGROUND & BADGES */}
+      {myTab === 'bubu' && (
+      <>
       {/* 1. DUOLINGO-STYLE MY PAGE PROFILE & BUBU HERO */}
-      <div className="card" style={{ borderColor: '#14C7AB', boxShadow: '0 5px 0 #D0ECE7', background: 'linear-gradient(180deg, #EAFAF7 0%, #FFFFFF 55%)', position: 'relative', overflow: 'hidden' }}>
+      <div className="card" style={{ borderColor: '#14C7AB', boxShadow: '0 5px 0 #D0ECE7', background: 'linear-gradient(180deg, #DCF6F2 0%, #F7FEFD 38%, #FFFFFF 100%)', position: 'relative', overflow: 'hidden' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {profile.avatarUrl ? (
@@ -235,8 +399,8 @@ export function BubuGrowAndBadgesScreen({
           <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoStamps}>
             <AppIcon name="stamp" size={14} color="#C2621F" /> 도장 수첩
           </button>
-          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={onGoSettings}>
-            <AppIcon name="settings" size={14} /> 설정·자격
+          <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', minHeight: 42, fontSize: 12 }} onClick={() => setMyTab('profile')}>
+            <AppIcon name="user" size={14} color="#0D9E88" /> 프로필·자격
           </button>
         </div>
 
@@ -636,6 +800,8 @@ export function BubuGrowAndBadgesScreen({
         </div>
         <div className="legal-note">{t('league.note')}</div>
       </div>
+      </>
+      )}
 
       {/* Membership Plan Comparison Sheet (Free / Plus Monthly / Pro Annual) */}
       {planModalOpen && (
@@ -645,7 +811,7 @@ export function BubuGrowAndBadgesScreen({
         >
           <div className="card" style={{ width: '100%', maxWidth: 410, margin: 0, maxHeight: '85vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <strong style={{ fontSize: 16 }}>Dive Book 멤버십 플랜 설계</strong>
+              <strong style={{ fontSize: 16 }}>Dive Book 멤버십 플랜</strong>
               <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setPlanModalOpen(false)}>닫기</button>
             </div>
             <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 10 }}>

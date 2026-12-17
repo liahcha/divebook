@@ -6,7 +6,6 @@ import {
   computeSacRateLMin,
   DEV_BUDDY_FRIENDS,
   findRegionForSiteOrName,
-  getWorldCountries,
   translateUi,
   WORLD_DIVE_REGIONS,
   type BuddyTag,
@@ -23,6 +22,7 @@ import {
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { BubuSvg } from '../../components/BubuSvg';
+import { DestinationPickerModal } from '../../components/DestinationPickerModal';
 import { SpeciesIcon } from '../../components/SpeciesIcon';
 import { fetchLatestDiveFromComputer, type ImportedComputerDive } from '../../lib/dive-computer';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
@@ -50,6 +50,42 @@ const SUIT_OPTIONS = ['3mm 풀슈트', '5mm 풀슈트', '7mm 풀슈트', '3mm �
 const TANK_OPTIONS = ['12L 알루미늄', '11L 알루미늄', '10L 스틸', '15L 스틸', '더블탱크'];
 const MOODS = ['평온', '감동', '추움', '조류', '놀람', '집중'];
 const BWRAF_ITEMS = ['BCD (부력기)', 'Weights (웨이트)', 'Releases (버클)', 'Air / Nitrox O₂ 확인', 'Final OK'];
+
+function ReqBadge() {
+  return (
+    <span
+      style={{
+        fontSize: 10,
+        fontWeight: 900,
+        padding: '2px 6px',
+        borderRadius: 99,
+        background: '#FDEEEF',
+        color: '#C94F3D',
+        marginLeft: 4,
+      }}
+    >
+      필수
+    </span>
+  );
+}
+
+function OptBadge() {
+  return (
+    <span
+      style={{
+        fontSize: 10,
+        fontWeight: 800,
+        padding: '2px 6px',
+        borderRadius: 99,
+        background: '#F0F5F7',
+        color: '#6F8B98',
+        marginLeft: 4,
+      }}
+    >
+      선택
+    </span>
+  );
+}
 
 export function ScubaLogComposer({
   mode,
@@ -91,6 +127,7 @@ export function ScubaLogComposer({
   const [site, setSite] = useState<string>(initialSite ?? initialPrevDive?.site ?? 'Manta Point');
   const [region, setRegion] = useState<string>(initialRegion ?? initialPrevDive?.region ?? 'Nusa Penida');
   const [country, setCountry] = useState<string>(initialCountry ?? initialPrevDive?.country ?? 'ID');
+  const [regionPickerOpen, setRegionPickerOpen] = useState<boolean>(false);
   const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [entryTime, setEntryTime] = useState<string>('09:30');
   const [depthM, setDepthM] = useState<string>(String(initialPrevDive?.depthM ?? 18.5));
@@ -135,8 +172,7 @@ export function ScubaLogComposer({
   const [source, setSource] = useState<'manual' | 'computer'>('manual');
   const [computerModel, setComputerModel] = useState<string | undefined>(undefined);
 
-  // Country -> Region -> Site cascading selector + Regional Species
-  const worldCountries = useMemo(() => getWorldCountries(), []);
+  // Region -> Site cascading selector + Regional Species
   const regionsInCountry = useMemo(() => {
     const list = WORLD_DIVE_REGIONS.filter((r) => r.countryCode === country);
     return list.length > 0 ? list : WORLD_DIVE_REGIONS;
@@ -277,8 +313,8 @@ export function ScubaLogComposer({
         reader.readAsDataURL(webpBlob);
       });
       setPhotoPreviewUrl(dataUrl);
-      setPhotoInfo(`WebP 압축 완료 (${Math.round(webpBlob.size / 1024)}KB)`);
-      onToast('사진을 피드 커버로 등록했어요!');
+      setPhotoInfo(`사진 첨부 완료`);
+      onToast('사진이 추가되었어요.');
     } catch {
       onToast('사진 압축에 실패했습니다.');
     }
@@ -286,18 +322,28 @@ export function ScubaLogComposer({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!region.trim()) {
+      onToast('다이빙 지역은 필수 항목이에요.');
+      setRegionPickerOpen(true);
+      return;
+    }
+    if (!site.trim()) {
+      onToast('다이브 포인트는 필수 항목이에요.');
+      return;
+    }
+    const finalDate = date.trim() || new Date().toISOString().slice(0, 10);
     setSaving(true);
     try {
       const elapsedSec = Number(((Date.now() - startedAt) / 1000).toFixed(1));
       const finalTourName = creatingNewTour
-        ? customTourName.trim() || `${date.slice(0, 7)} ${region} 투어`
+        ? customTourName.trim() || `${finalDate.slice(0, 7)} ${region} 투어`
         : tourOptions.find((t) => t.id === tourId)?.name ?? customTourName;
       const finalTourId = creatingNewTour
-        ? `tour-${date.slice(0, 7)}-${Date.now().toString(36)}`
+        ? `tour-${finalDate.slice(0, 7)}-${Date.now().toString(36)}`
         : tourId;
 
       const finalSpecies = species.length ? species : [matchedRegion.species[0]?.commonEn ?? 'Reef manta ray'];
-      const finalSite = site.trim() || 'Manta Point';
+      const finalSite = site.trim();
       const finalDepth = Number(depthM) || 18;
       const finalDur = Number(durationMin) || 45;
       const linkedBuddies: BuddyTag[] | undefined =
@@ -325,7 +371,7 @@ export function ScubaLogComposer({
           lat: matchedRegion.lat,
           lng: matchedRegion.lng,
           accuracyM: 6,
-          date,
+          date: finalDate,
           entryTime,
           exitTime: autoExitTime || undefined,
           timestampMs: Date.now(),
@@ -459,10 +505,10 @@ export function ScubaLogComposer({
         ) : (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AppIcon name="edit" size={18} color="#0D9E88" />
+              <AppIcon name="computer" size={18} color="#0D9E88" />
               <div>
-                <div style={{ fontSize: 13, fontWeight: 800 }}>수동 입력 모드 (기본)</div>
-                <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>페르딕스·순토·가민 연동은 설정에서 저장</div>
+                <div style={{ fontSize: 13, fontWeight: 800 }}>다이브 컴퓨터 연동</div>
+                <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>페르딕스 · 순토 · 가민 기록 불러오기</div>
               </div>
             </div>
             <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 36 }} onClick={onOpenSettings}>
@@ -482,78 +528,50 @@ export function ScubaLogComposer({
         </button>
       </div>
 
-      {/* 3. 투어 · 국가 · 지역 · 포인트 (시간은 핵심 데이터로 이동) */}
+      {/* 3. 지역 · 포인트 · 날짜 (지역/포인트 필수, 날짜 기본 오늘) */}
       <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
-          <AppIcon name="pin" size={16} color="#0D9E88" />
-          <span>투어 · 국가 · 지역 · 포인트</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 14 }}>
+            <AppIcon name="pin" size={16} color="#0D9E88" />
+            <span>지역 · 포인트 · 날짜</span>
+            <ReqBadge />
+          </div>
+          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>필수 입력</span>
         </div>
-        <select
-          value={creatingNewTour ? '__new__' : tourId}
-          onChange={(e) => {
-            if (e.target.value === '__new__') setCreatingNewTour(true);
-            else { setCreatingNewTour(false); setTourId(e.target.value); }
+
+        {/* MyRealTrip-style Region Picker Trigger */}
+        <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text)', marginBottom: 4 }}>
+          다이빙 지역 <ReqBadge />
+        </div>
+        <button
+          type="button"
+          onClick={() => setRegionPickerOpen(true)}
+          style={{
+            width: '100%',
+            minHeight: 46,
+            borderRadius: 12,
+            border: '1.5px solid #14C7AB',
+            background: '#EAFAF7',
+            padding: '0 12px',
+            marginBottom: 10,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            cursor: 'pointer',
+            fontFamily: 'inherit',
           }}
-          className="input-box"
-          style={{ marginBottom: 8 }}
         >
-          {tourOptions.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          <option value="__new__">+ 새 투어 만들기</option>
-        </select>
+          <span style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--c-text)' }}>
+            {matchedRegion.countryKo} · {matchedRegion.nameKo}
+          </span>
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0D9E88' }}>지역 변경 ▾</span>
+        </button>
 
-        {creatingNewTour && (
-          <input className="input-box" style={{ marginBottom: 8 }} placeholder="새 투어 이름 (예: 2026.12 보홀 팡라오 투어)" value={customTourName} onChange={(e) => setCustomTourName(e.target.value)} />
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 8, marginBottom: 10 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>국가</div>
-            <select
-              className="input-box"
-              value={country}
-              onChange={(e) => {
-                const code = e.target.value;
-                setCountry(code);
-                const firstRegion = WORLD_DIVE_REGIONS.find((r) => r.countryCode === code);
-                if (firstRegion) {
-                  setRegion(firstRegion.nameEn);
-                  if (firstRegion.sites[0]) setSite(firstRegion.sites[0].name);
-                }
-              }}
-            >
-              {worldCountries.map((c) => (
-                <option key={c.countryCode} value={c.countryCode}>
-                  {locale === 'ko' ? c.countryKo : c.countryEn} ({c.countryCode})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>지역 (자동 스크래치 연동)</div>
-            <select
-              className="input-box"
-              value={matchedRegion.id}
-              onChange={(e) => {
-                const r = WORLD_DIVE_REGIONS.find((x) => x.id === e.target.value);
-                if (r) {
-                  setRegion(r.nameEn);
-                  setCountry(r.countryCode);
-                  if (r.sites[0]) setSite(r.sites[0].name);
-                }
-              }}
-            >
-              {regionsInCountry.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {locale === 'ko' ? r.nameKo : r.nameEn}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 8 }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>다이브 포인트</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text)', marginBottom: 4 }}>
+              다이브 포인트 <ReqBadge />
+            </div>
             <input
               list="dive-site-suggestions"
               className="input-box"
@@ -569,36 +587,58 @@ export function ScubaLogComposer({
             </datalist>
           </div>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>다이빙 날짜</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 4 }}>
+              다이빙 날짜 <OptBadge />
+            </div>
             <input type="date" className="input-box" value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
         </div>
+
+        <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 4 }}>
+          투어 묶기 <OptBadge />
+        </div>
+        <select
+          value={creatingNewTour ? '__new__' : tourId}
+          onChange={(e) => {
+            if (e.target.value === '__new__') setCreatingNewTour(true);
+            else { setCreatingNewTour(false); setTourId(e.target.value); }
+          }}
+          className="input-box"
+          style={{ marginBottom: creatingNewTour ? 8 : 0 }}
+        >
+          {tourOptions.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <option value="__new__">+ 새 투어 만들기</option>
+        </select>
+
+        {creatingNewTour && (
+          <input className="input-box" placeholder="새 투어 이름 (예: 2026.12 보홀 팡라오 투어)" value={customTourName} onChange={(e) => setCustomTourName(e.target.value)} />
+        )}
       </div>
 
-      {/* 4. 핵심 다이빙 수치 + 입수시간 & 자동 출수시간 + SAC/RMV */}
+      {/* 4. 다이빙 데이터 */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 14 }}>
             <AppIcon name="tank" size={16} color="#0D9E88" />
-            <span>다이빙 핵심 데이터</span>
+            <span>다이빙 데이터</span>
+            <ReqBadge />
           </div>
           {sacRate !== null && mode === 'scuba' && (
-            <span className="pill">개인 RMV {sacRate} L/min</span>
+            <span className="pill">RMV {sacRate} L/min</span>
           )}
         </div>
 
-        {/* 입수 시간 + 다이브타임 (출수 시간은 자동 계산되어 로그에 기록됨) */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>입수 시간</div>
-            <input type="time" className="input-box" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} required />
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>입수 시간 <OptBadge /></div>
+            <input type="time" className="input-box" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} />
           </div>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)' }}>다이브타임 (분)</span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text)' }}>다이브타임 (분) <ReqBadge /></span>
               {autoExitTime && (
                 <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-primary-deep)' }}>
-                  출수 {autoExitTime} 자동
+                  출수 {autoExitTime}
                 </span>
               )}
             </div>
@@ -608,11 +648,11 @@ export function ScubaLogComposer({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 8 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>최대 수심 (m)</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text)', marginBottom: 3 }}>최대 수심 (m) <ReqBadge /></div>
             <input type="number" step="0.1" className="input-box" value={depthM} onChange={(e) => setDepthM(e.target.value)} required />
           </div>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>평균 수심 (m)</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>평균 수심 (m) <OptBadge /></div>
             <input type="number" step="0.1" className="input-box" value={avgDepthM} onChange={(e) => setAvgDepthM(e.target.value)} />
           </div>
         </div>
@@ -828,15 +868,16 @@ export function ScubaLogComposer({
         </div>
       )}
 
-      {/* 5. 장비 & 나이트록스 */}
+      {/* 5. 장비 & 나이트록스 (선택) */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 14 }}>
             <AppIcon name="gear" size={16} color="#0D9E88" />
-            <span>장비 · 가스(나이트록스)</span>
+            <span>장비 · 가스</span>
+            <OptBadge />
           </div>
           {nitroxMod !== null && mode === 'scuba' && (
-            <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>MOD {nitroxMod}m (참고)</span>
+            <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>MOD {nitroxMod}m</span>
           )}
         </div>
 
@@ -912,11 +953,60 @@ export function ScubaLogComposer({
         </div>
       </div>
 
-      {/* 6. 지역별 주요 생물 추천 + 수기 입력 */}
+      {/* 6. 다이빙 메모 (생물 도감 위로 배치!) */}
+      <div className="card card-paper">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
+          <AppIcon name="camera" size={16} color="#C2621F" />
+          <span>다이빙 메모</span>
+          <OptBadge />
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, borderRadius: 14, border: '1.5px dashed var(--p-border)', cursor: 'pointer', fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+          <AppIcon name="camera" size={16} />
+          <span>수중 사진 추가</span>
+          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void handlePhotoPick(e.target.files?.[0] ?? null)} />
+        </label>
+
+        {photoPreviewUrl && (
+          <div style={{ marginBottom: 8 }}>
+            <img src={photoPreviewUrl} alt="Dive preview" style={{ width: '100%', borderRadius: 12, maxHeight: 170, objectFit: 'cover' }} />
+            {photoInfo && <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)' }}>{photoInfo}</div>}
+          </div>
+        )}
+
+        <input className="input-paper" placeholder="메모 1 — 포인트 특징 · 시야 · 기억할 장면" value={note1} onChange={(e) => setNote1(e.target.value)} />
+        <input className="input-paper" placeholder="메모 2 — 함께한 순간이나 인상 깊었던 점" value={note2} onChange={(e) => setNote2(e.target.value)} />
+        <input className="input-paper" placeholder="메모 3 — 다음 다이빙 참고 메모" value={note3} onChange={(e) => setNote3(e.target.value)} />
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+          {MOODS.map((m) => {
+            const on = moods.includes(m);
+            return (
+              <button
+                key={m}
+                type="button"
+                className="pill"
+                onClick={() => setMoods((prev) => (on ? prev.filter((x) => x !== m) : prev.length < 3 ? [...prev, m] : prev))}
+                style={{
+                  minHeight: 36,
+                  cursor: 'pointer',
+                  border: '1.5px solid',
+                  borderColor: on ? 'var(--c-primary)' : 'var(--p-border)',
+                  background: on ? 'var(--c-primary-soft)' : 'transparent',
+                }}
+              >
+                {m}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 7. 생물 도감 (선택) */}
       <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 14, marginBottom: 6 }}>
           <AppIcon name="species" size={16} color="#0D9E88" />
-          <span>{ui('log.regional_species')} ({matchedRegion.nameKo})</span>
+          <span>생물 도감 ({matchedRegion.nameKo})</span>
+          <OptBadge />
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {matchedRegion.species.map((sp) => {
@@ -950,7 +1040,6 @@ export function ScubaLogComposer({
           })}
         </div>
 
-        {/* 수기 생물 추가 입력 */}
         <div style={{ display: 'flex', gap: 6, marginBottom: species.length ? 8 : 0 }}>
           <input
             className="input-box"
@@ -987,17 +1076,12 @@ export function ScubaLogComposer({
         )}
       </div>
 
-      {/* 6B. 함께한 다이버 태그 (@버디 멘션 & 로그 연계) */}
+      {/* 8. 함께한 버디 (선택) */}
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
-            <AppIcon name="user" size={16} color="#0D9E88" />
-            <span>함께한 다이버 태그 (@버디)</span>
-          </div>
-          <span className="pill">친구 로그 자동 연계</span>
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 8 }}>
-          인스타그램처럼 함께 다이빙한 친구를 태그하면 친구의 로그와 서로 연결되어 교차 볼 수 있어요.
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
+          <AppIcon name="user" size={16} color="#0D9E88" />
+          <span>함께한 버디</span>
+          <OptBadge />
         </div>
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -1033,7 +1117,7 @@ export function ScubaLogComposer({
         <div style={{ display: 'flex', gap: 6, marginBottom: taggedHandles.length ? 8 : 0 }}>
           <input
             className="input-box"
-            placeholder="@친구핸들 또는 이름 직접 입력"
+            placeholder="@버디 핸들 또는 이름 입력"
             value={customBuddyInput}
             onChange={(e) => setCustomBuddyInput(e.target.value)}
             onKeyDown={(e) => {
@@ -1044,7 +1128,7 @@ export function ScubaLogComposer({
             }}
           />
           <button type="button" className="btn btn-white btn-sm" onClick={addCustomBuddy}>
-            태그
+            추가
           </button>
         </div>
 
@@ -1065,57 +1149,24 @@ export function ScubaLogComposer({
         )}
       </div>
 
-      {/* 7. 사진 & 다이브 메모 */}
-      <div className="card card-paper">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
-          <AppIcon name="camera" size={16} color="#C2621F" />
-          <span>피드 사진 &amp; 다이브 노트</span>
-        </div>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, borderRadius: 14, border: '1.5px dashed var(--p-border)', cursor: 'pointer', fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
-          <AppIcon name="camera" size={16} />
-          <span>수중 사진 선택 (WebP 자동 압축)</span>
-          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void handlePhotoPick(e.target.files?.[0] ?? null)} />
-        </label>
-
-        {photoPreviewUrl && (
-          <div style={{ marginBottom: 8 }}>
-            <img src={photoPreviewUrl} alt="Dive preview" style={{ width: '100%', borderRadius: 12, maxHeight: 170, objectFit: 'cover' }} />
-            {photoInfo && <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)' }}>{photoInfo}</div>}
-          </div>
-        )}
-
-        <input className="input-paper" placeholder="메모 1 — 포인트 특징 / 시야 / 동선 (선택)" value={note1} onChange={(e) => setNote1(e.target.value)} />
-        <input className="input-paper" placeholder="메모 2 — 만난 생물 / 버디와 기억할 장면 (선택)" value={note2} onChange={(e) => setNote2(e.target.value)} />
-        <input className="input-paper" placeholder="메모 3 — 다음 다이빙 체크포인트 (선택)" value={note3} onChange={(e) => setNote3(e.target.value)} />
-
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-          {MOODS.map((m) => {
-            const on = moods.includes(m);
-            return (
-              <button
-                key={m}
-                type="button"
-                className="pill"
-                onClick={() => setMoods((prev) => (on ? prev.filter((x) => x !== m) : prev.length < 3 ? [...prev, m] : prev))}
-                style={{
-                  minHeight: 36,
-                  cursor: 'pointer',
-                  border: '1.5px solid',
-                  borderColor: on ? 'var(--c-primary)' : 'var(--p-border)',
-                  background: on ? 'var(--c-primary-soft)' : 'transparent',
-                }}
-              >
-                {m}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       <button type="submit" disabled={saving} className="btn btn-primary">
         <AppIcon name="check" size={18} color="#fff" />
         <span>{saving ? '저장 중…' : '다이브 로그 저장하기'}</span>
       </button>
+
+      <DestinationPickerModal
+        open={regionPickerOpen}
+        title="다이빙 지역 선택 (필수)"
+        selectedId={matchedRegion.id}
+        onSelect={(opt) => {
+          if (opt?.region) {
+            setRegion(opt.region.nameEn);
+            setCountry(opt.region.countryCode);
+            if (opt.region.sites[0]) setSite(opt.region.sites[0].name);
+          }
+        }}
+        onClose={() => setRegionPickerOpen(false)}
+      />
     </form>
   );
 }

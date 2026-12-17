@@ -781,6 +781,10 @@ export function App() {
               onToggleLike={(id) => void handleToggleLike(id)}
               onOpenTour={(tId) => { setSelectedTourId(tId); setTab('tours'); }}
               onOpenToursTab={() => { setSelectedTourId(null); setTab('tours'); }}
+              onAddLogInTour={(tId, tName, prevDive) => {
+                setComposerContext({ tourId: tId, tourName: tName, prevDive });
+                setTab('log');
+              }}
               onOpenBuddyLog={(dive, buddy) => setBuddyModal({ dive, buddy })}
             />
           </>
@@ -813,7 +817,11 @@ export function App() {
             locale={locale}
             dives={dives}
             contributions={contributions}
+            profileName={profile.displayName}
+            profileHandle={profile.handle}
+            profileAvatarUrl={profile.avatarUrl}
             onUploadSpeciesPhoto={handleUploadSpeciesPhoto}
+            onReviewContribution={handleReviewContribution}
             onJumpToRegion={(rId) => {
               setWorldFocusRegionId(rId);
               setTab('world');
@@ -845,7 +853,7 @@ export function App() {
           <div style={{ background: detailDark ? 'var(--d-bg)' : 'var(--p-bg)', color: detailDark ? 'var(--d-text)' : 'var(--p-text)', borderRadius: 20, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 38 }} onClick={() => setTab('feed')}>
-                <AppIcon name="back" size={14} /> 피드
+                <AppIcon name="back" size={14} /> 로그북
               </button>
               <strong>{selectedDive.site} #{selectedDive.num}</strong>
               <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 38 }} onClick={() => setDetailDark((v) => !v)}>
@@ -1384,10 +1392,11 @@ export function App() {
           </div>
         )}
 
-        {/* 8. DUOLINGO-STYLE MY PAGE (Bubu Growth, Peer Review, 5 XP Quests, Plans & Badges) */}
+        {/* 8. DUOLINGO-STYLE MY PAGE (Bubu Growth, Profile/Licenses, Settings/Computer & Badges) */}
         {tab === 'bubu' && (
           <BubuGrowAndBadgesScreen
             profile={profile}
+            settings={settings}
             locale={locale}
             diveCount={dives.length}
             stampCount={stamps.filter((s) => s.state === 'issued').length}
@@ -1404,6 +1413,20 @@ export function App() {
             onReviewContribution={handleReviewContribution}
             onClaimXpActivity={handleClaimXpActivity}
             onEquipOrBuyCosmetic={handleEquipOrBuyCosmetic}
+            onUpdateProfile={handleUpdateProfile}
+            onChangeLocale={handleChangeLocale}
+            onSaveSettings={(next) => {
+              setSettings(next);
+              saveUserDiveSettings(profile.id, next);
+            }}
+            onImportToNewLog={(imp) => {
+              setPendingComputerImport(imp);
+              setTab('log');
+            }}
+            onLogout={async () => {
+              await signOutAll();
+              setSession(null);
+            }}
             onGoStamps={() => setTab('stamps')}
             onGoWorld={() => setTab('world')}
             onGoSettings={() => setTab('settings')}

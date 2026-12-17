@@ -13,6 +13,7 @@ interface InstaFeedScreenProps {
   onToggleLike: (diveId: string) => void;
   onOpenTour: (tourId: string) => void;
   onOpenToursTab: () => void;
+  onAddLogInTour?: (tourId: string, tourName: string, prevDive?: DiveRecord) => void;
   onOpenBuddyLog?: (dive: DiveRecord, buddy: BuddyTag) => void;
 }
 
@@ -63,11 +64,11 @@ export function InstaFeedScreen({
   locale,
   onSelectDive,
   onToggleLike,
-  onOpenTour,
-  onOpenToursTab,
+  onAddLogInTour,
   onOpenBuddyLog,
 }: InstaFeedScreenProps) {
-  const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
+  const [layout, setLayout] = useState<'feed' | 'grid' | 'tours'>('feed');
+  const [activeTourId, setActiveTourId] = useState<string | null>(null);
   const [modeFilter, setModeFilter] = useState<'all' | 'scuba' | 'technical' | 'freedive'>('all');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
@@ -116,98 +117,118 @@ export function InstaFeedScreen({
   );
   const visible = filtered.slice(0, limit);
 
+  const tourGroups = useMemo(() => {
+    const map = new Map<string, DiveRecord[]>();
+    for (const d of filtered) {
+      const key = d.tourId || `tour-${d.region}`;
+      const list = map.get(key) ?? [];
+      list.push(d);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).map(([tourId, list]) => {
+      const sorted = [...list].sort((a, b) => b.timestampMs - a.timestampMs);
+      const dates = sorted.map((x) => x.date).sort();
+      const sites = Array.from(new Set(sorted.map((x) => x.site)));
+      const cover = sorted.find((x) => x.photoPreviewUrl)?.photoPreviewUrl;
+      const avgTemp = Number((sorted.reduce((acc, x) => acc + x.tempC, 0) / sorted.length).toFixed(1));
+      const avgVis = Math.round(sorted.reduce((acc, x) => acc + x.visM, 0) / sorted.length);
+      return {
+        tourId,
+        tourName: sorted[0].tourName || `${sorted[0].region} 투어`,
+        region: sorted[0].region,
+        country: sorted[0].country,
+        dives: sorted,
+        startDate: dates[0],
+        endDate: dates[dates.length - 1],
+        sites,
+        cover,
+        avgTemp,
+        avgVis,
+      };
+    });
+  }, [filtered]);
+
+  const activeTour = activeTourId ? tourGroups.find((t) => t.tourId === activeTourId) ?? null : null;
+
   return (
     <div>
-      {/* Refined Editorial View Switcher */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 10 }}>
-        <button
-          type="button"
-          onClick={() => setLayout('feed')}
-          style={{
-            minHeight: 44,
-            borderRadius: 14,
-            border: '1.5px solid',
-            borderColor: layout === 'feed' ? 'var(--c-primary)' : 'var(--c-border)',
-            background: layout === 'feed' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
-            fontWeight: 800,
-            fontSize: 12,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 5,
-          }}
-        >
-          <AppIcon name="feed" size={15} color={layout === 'feed' ? '#0D9E88' : '#6F8B98'} />
-          <span>{ui('feed.stories')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setLayout('grid')}
-          style={{
-            minHeight: 44,
-            borderRadius: 14,
-            border: '1.5px solid',
-            borderColor: layout === 'grid' ? 'var(--c-primary)' : 'var(--c-border)',
-            background: layout === 'grid' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
-            fontWeight: 800,
-            fontSize: 12,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 5,
-          }}
-        >
-          <AppIcon name="gallery" size={15} color={layout === 'grid' ? '#0D9E88' : '#6F8B98'} />
-          <span>{ui('feed.gallery')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenToursTab}
-          style={{
-            minHeight: 44,
-            borderRadius: 14,
-            border: '1.5px solid var(--c-border)',
-            background: 'var(--c-surface)',
-            fontWeight: 800,
-            fontSize: 12,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 5,
-          }}
-        >
-          <AppIcon name="trips" size={15} color="#6F8B98" />
-          <span>{ui('feed.tours')}</span>
-        </button>
+      {/* Instagram-style Sticky 3-Tab Underline Bar (스토리 뷰 · 갤러리 · 투어별 — 아래 뷰만 전환) */}
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 18,
+          background: 'var(--c-bg)',
+          paddingTop: 2,
+          marginBottom: 10,
+          borderBottom: '1px solid var(--c-border)',
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr 1fr',
+        }}
+      >
+        {([
+          { id: 'feed' as const, icon: 'feed' as const, label: ui('feed.stories') },
+          { id: 'grid' as const, icon: 'gallery' as const, label: ui('feed.gallery') },
+          { id: 'tours' as const, icon: 'trips' as const, label: `${ui('feed.tours')} (${tourGroups.length})` },
+        ]).map((tb) => {
+          const active = layout === tb.id;
+          return (
+            <button
+              key={tb.id}
+              type="button"
+              onClick={() => {
+                setLayout(tb.id);
+                if (tb.id !== 'tours') setActiveTourId(null);
+              }}
+              style={{
+                minHeight: 44,
+                border: 'none',
+                borderBottom: active ? '2.5px solid #17323D' : '2.5px solid transparent',
+                background: 'transparent',
+                color: active ? '#17323D' : 'var(--c-text-sub)',
+                fontWeight: active ? 900 : 700,
+                fontSize: 12.5,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                fontFamily: 'inherit',
+              }}
+            >
+              <AppIcon name={tb.icon} size={16} color={active ? '#17323D' : '#6F8B98'} />
+              <span>{tb.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Mode Filters */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 8, overflowX: 'auto' }}>
+      {/* Mode Filters (4-column grid, zero horizontal scroll) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5, marginBottom: 8 }}>
         {([
-          ['all', `전체 (${dives.length})`, null],
-          ['scuba', `레크 (${scubaCount})`, 'scuba'],
-          ['technical', `테크 (${techCount})`, 'tank'],
-          ['freedive', `프리 (${fdCount})`, 'freedive'],
-        ] as const).map(([k, label, icon]) => (
+          ['all', `전체 ${dives.length}`],
+          ['scuba', `레크 ${scubaCount}`],
+          ['technical', `테크 ${techCount}`],
+          ['freedive', `프리 ${fdCount}`],
+        ] as const).map(([k, label]) => (
           <button
             key={k}
             type="button"
             onClick={() => { setModeFilter(k); setLimit(18); }}
-            className="pill"
             style={{
-              minHeight: 38,
+              minHeight: 34,
+              borderRadius: 10,
+              fontSize: 11.5,
+              fontWeight: 800,
               cursor: 'pointer',
+              fontFamily: 'inherit',
               border: '1.5px solid',
               borderColor: modeFilter === k ? 'var(--c-primary)' : 'var(--c-border)',
               background: modeFilter === k ? 'var(--c-primary-soft)' : 'var(--c-surface)',
-              color: modeFilter === k ? 'var(--c-primary-deep)' : 'var(--c-text)',
+              color: modeFilter === k ? 'var(--c-primary-deep)' : 'var(--c-text-sub)',
             }}
           >
-            {icon && <AppIcon name={icon} size={14} />}
-            <span>{label}</span>
+            {label}
           </button>
         ))}
       </div>
@@ -271,7 +292,10 @@ export function InstaFeedScreen({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onOpenTour(d.tourId)}
+                      onClick={() => {
+                        setLayout('tours');
+                        setActiveTourId(d.tourId);
+                      }}
                       style={{ border: 'none', background: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--c-primary-deep)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}
                     >
                       <AppIcon name="trips" size={12} color="#0D9E88" />
@@ -445,7 +469,6 @@ export function InstaFeedScreen({
                         }}
                       >
                         <span>{b.handle}</span>
-                        <span style={{ opacity: 0.72, fontSize: 10 }}>로그 연계</span>
                       </button>
                     ))}
                   </div>
@@ -505,7 +528,145 @@ export function InstaFeedScreen({
         </div>
       )}
 
-      {visible.length < filtered.length && (
+      {/* 3. Inline Tour Collections View (Same tab shell — zero menu jump!) */}
+      {layout === 'tours' && (
+        <div>
+          {activeTour ? (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className="pill"
+                  style={{ border: 'none', cursor: 'pointer', minHeight: 36 }}
+                  onClick={() => setActiveTourId(null)}
+                >
+                  <AppIcon name="back" size={14} /> 전체 투어 ({tourGroups.length})
+                </button>
+                <span className="pill">{activeTour.country} · {activeTour.dives.length} Dives</span>
+              </div>
+
+              <div className="card card-mint" style={{ padding: 14 }}>
+                <div style={{ fontSize: 17, fontWeight: 900, marginBottom: 3 }}>{activeTour.tourName}</div>
+                <div style={{ fontSize: 12, color: 'var(--c-text-sub)', marginBottom: 8 }}>
+                  {activeTour.startDate} ~ {activeTour.endDate} · 평균 수온 {activeTour.avgTemp}°C · 평균 시야 {activeTour.avgVis}m
+                </div>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 10 }}>
+                  {activeTour.sites.slice(0, 6).map((s) => (
+                    <span key={s} className="pill" style={{ background: '#fff' }}>
+                      <AppIcon name="pin" size={11} /> {s}
+                    </span>
+                  ))}
+                </div>
+                {onAddLogInTour && (
+                  <button
+                    type="button"
+                    className="btn-3d btn-mint"
+                    style={{ minHeight: 42, fontSize: 13 }}
+                    onClick={() => onAddLogInTour(activeTour.tourId, activeTour.tourName, activeTour.dives[0])}
+                  >
+                    + 이 투어에 다음 로그 추가
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {activeTour.dives.map((d) => (
+                  <div
+                    key={d.id}
+                    className="card"
+                    style={{ marginBottom: 0, padding: '11px 13px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                    onClick={() => onSelectDive(d.id)}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <div
+                        className={d.photoPreviewUrl ? '' : getThemeClass(d)}
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 12,
+                          flexShrink: 0,
+                          backgroundImage: d.photoPreviewUrl ? `url(${d.photoPreviewUrl})` : undefined,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700 }}>
+                          #{d.num} · {d.date} {d.entryTime ?? ''}
+                        </div>
+                        <strong style={{ fontSize: 14, display: 'block' }}>{d.site}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--c-text-sub)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {d.story[0]}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', fontWeight: 900, color: 'var(--c-primary-deep)', flexShrink: 0 }}>
+                      {d.depthM}m
+                      <div style={{ fontSize: 11, color: 'var(--c-text-sub)' }}>{d.durationMin}분</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+              {tourGroups.map((tour) => (
+                <button
+                  key={tour.tourId}
+                  type="button"
+                  onClick={() => setActiveTourId(tour.tourId)}
+                  style={{
+                    border: '1.5px solid var(--c-border)',
+                    borderRadius: 18,
+                    overflow: 'hidden',
+                    padding: 0,
+                    background: '#FFFFFF',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    boxShadow: '0 4px 12px rgba(23,50,61,0.06)',
+                  }}
+                >
+                  <div
+                    style={{
+                      height: 108,
+                      width: '100%',
+                      position: 'relative',
+                      background: tour.cover
+                        ? `linear-gradient(to top, rgba(10,28,38,.78), rgba(10,28,38,.12)), url(${tour.cover}) center/cover`
+                        : 'linear-gradient(135deg, #104F6E 0%, #14C7AB 100%)',
+                      padding: 10,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      color: '#fff',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 10, fontWeight: 800, background: 'rgba(0,0,0,0.36)', padding: '2px 7px', borderRadius: 99 }}>
+                        {tour.country}
+                      </span>
+                      <span style={{ fontSize: 10, fontWeight: 900, background: '#14C7AB', padding: '2px 7px', borderRadius: 99 }}>
+                        {tour.dives.length} Dives
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.25 }}>{tour.tourName}</div>
+                  </div>
+                  <div style={{ padding: '8px 10px 10px' }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text)' }}>{tour.region}</div>
+                    <div style={{ fontSize: 10, color: 'var(--c-text-sub)', fontWeight: 700, marginTop: 2 }}>
+                      {tour.startDate} ~ {tour.endDate.slice(5)}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {layout !== 'tours' && visible.length < filtered.length && (
         <button type="button" className="btn btn-white" style={{ marginTop: 12 }} onClick={() => setLimit((n) => n + 24)}>
           로그 24건 더 보기 ({visible.length} / {filtered.length})
         </button>

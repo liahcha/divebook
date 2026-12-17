@@ -21,7 +21,9 @@ import {
   getWorldCountries,
   MARINE_GUIDE_BOOKS,
   SEED_COMMUNITY_CONTRIBUTIONS,
+  SEED_COMPANION_PROFILES,
   SEED_TOGETHER_POSTS,
+  translateUi,
   validateStampIssue,
   WORLD_DIVE_REGIONS,
   WORLD_LANGUAGES,
@@ -236,12 +238,13 @@ describe('Cetaceans Field Guide, Expanded Fish Atlas, Together Community & Freed
     expect(getAllBookSpecies().length).toBeGreaterThanOrEqual(300);
   });
 
-  it('seeds Together community across companion, lightning, and board with scuba/freedive/tech tags', () => {
-    expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'companion')).toBe(true);
-    expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'lightning')).toBe(true);
+  it('seeds Together community across companion profiles, lightning meetups with regions, and board', () => {
+    expect(SEED_COMPANION_PROFILES.length).toBeGreaterThanOrEqual(6);
+    expect(SEED_COMPANION_PROFILES.every((p) => p.bio.length > 10 && p.styleTags.length > 0)).toBe(true);
+    expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'lightning' && Boolean(p.regionId))).toBe(true);
     expect(SEED_TOGETHER_POSTS.some((p) => p.category === 'board')).toBe(true);
-    expect(SEED_TOGETHER_POSTS.some((p) => p.diveTags.includes('scuba'))).toBe(true);
-    expect(SEED_TOGETHER_POSTS.some((p) => p.diveTags.includes('freedive'))).toBe(true);
+    expect(translateUi('ko', 'nav.feed')).toBe('로그북');
+    expect(translateUi('ko', 'log.regional_species')).toBe('생물 도감');
   });
 
   it('provides domestic & international freediving competitions and safety-neutral training goals', () => {

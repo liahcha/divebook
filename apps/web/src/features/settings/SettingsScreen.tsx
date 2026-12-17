@@ -21,6 +21,8 @@ interface SettingsScreenProps {
   profile: DevAccountProfile;
   settings: UserDiveSettings;
   locale: string;
+  embedded?: boolean;
+  section?: 'all' | 'profile' | 'settings';
   onUpdateProfile: (next: DevAccountProfile) => void;
   onChangeLocale: (lang: string) => void;
   onSaveSettings: (next: UserDiveSettings) => void;
@@ -48,6 +50,8 @@ export function SettingsScreen({
   profile,
   settings,
   locale,
+  embedded = false,
+  section = 'all',
   onUpdateProfile,
   onChangeLocale,
   onSaveSettings,
@@ -123,23 +127,29 @@ export function SettingsScreen({
     setDraft((prev) => ({ ...prev, defaults: { ...prev.defaults, gasMix: mix, o2Pct: o2 } }));
   }
 
+  const showProfile = section === 'all' || section === 'profile';
+  const showSettings = section === 'all' || section === 'settings';
+
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onBack}>
-          <AppIcon name="back" size={16} /> 뒤로
-        </button>
-        <strong style={{ fontSize: 16 }}>프로필 · 라이선스 · 설정</strong>
-        <button
-          className="pill"
-          style={{ border: 'none', cursor: 'pointer', minHeight: 38, background: '#FDEEEF', color: '#842029' }}
-          onClick={onLogout}
-        >
-          <AppIcon name="logout" size={14} color="#842029" />
-        </button>
-      </div>
+      {!embedded && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <button className="pill" style={{ border: 'none', cursor: 'pointer', minHeight: 40 }} onClick={onBack}>
+            <AppIcon name="back" size={16} /> 뒤로
+          </button>
+          <strong style={{ fontSize: 16 }}>프로필 · 라이선스 · 설정</strong>
+          <button
+            className="pill"
+            style={{ border: 'none', cursor: 'pointer', minHeight: 38, background: '#FDEEEF', color: '#842029' }}
+            onClick={onLogout}
+          >
+            <AppIcon name="logout" size={14} color="#842029" />
+          </button>
+        </div>
+      )}
 
       {/* 1. 내 프로필 & 사진 & 다이빙 라이선스 */}
+      {showProfile && (
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
           <label style={{ position: 'relative', cursor: 'pointer', flexShrink: 0 }}>
@@ -368,15 +378,18 @@ export function SettingsScreen({
           <span>프로필 &amp; 라이선스 저장</span>
         </button>
       </div>
+      )}
 
       {/* 2. 전세계 언어 설정 */}
+      {showSettings && (
+      <>
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15, marginBottom: 6 }}>
           <AppIcon name="globe" size={18} color="#0D9E88" />
-          <span>언어 설정 (Language · 16개 언어 지원)</span>
+          <span>언어 설정 (Language · 16개 언어)</span>
         </div>
         <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--c-text-sub)' }}>
-          한국어·영어를 핵심 언어로 지원하며 전세계 주요 다이빙 지역 언어를 선택할 수 있습니다.
+          한국어·영어를 비롯해 전세계 주요 다이빙 지역 언어를 선택할 수 있습니다.
         </p>
         <select
           className="input-box"
@@ -386,7 +399,7 @@ export function SettingsScreen({
             onToast(`언어가 ${WORLD_LANGUAGES.find((l) => l.code === e.target.value)?.nativeName ?? e.target.value}(으)로 변경되었습니다.`);
           }}
         >
-          <optgroup label="Primary (개발 기본)">
+          <optgroup label="추천 언어">
             {WORLD_LANGUAGES.filter((l) => l.tier === 'primary').map((l) => (
               <option key={l.code} value={l.code}>{l.nativeName} ({l.englishName})</option>
             ))}
@@ -592,6 +605,19 @@ export function SettingsScreen({
           <span>내 기본 세팅 저장</span>
         </button>
       </div>
+      {embedded && (
+        <button
+          type="button"
+          className="btn btn-white"
+          style={{ color: 'var(--c-danger)', borderColor: 'var(--c-danger)', minHeight: 46 }}
+          onClick={onLogout}
+        >
+          <AppIcon name="logout" size={17} color="#E05A63" />
+          <span>로그아웃</span>
+        </button>
+      )}
+      </>
+      )}
     </div>
   );
 }

@@ -260,6 +260,7 @@ export interface TogetherPost {
   title: string;
   body: string;
   location: string;
+  regionId?: string;
   country?: string;
   dateRange?: string; // e.g., '2027.01.18 ~ 01.22' or '오늘 오후 7시'
   maxMembers?: number;
@@ -273,6 +274,28 @@ export interface TogetherPost {
   likes: number;
   likedByMe?: boolean;
   comments: TogetherComment[];
+}
+
+export interface CompanionDiverProfile {
+  id: string;
+  name: string;
+  handle: string;
+  ageGroup: string;
+  genderLabel: string;
+  diveTags: DiveMode[];
+  agency: string;
+  level: string;
+  logCount: number;
+  targetRegionId: string;
+  targetDestination: string;
+  targetCountry: string;
+  dateRange: string;
+  styleTags: string[];
+  bio: string;
+  visitedPlaces: string[];
+  avatarGradient: string;
+  recentMood: string;
+  matchedByMe?: boolean;
 }
 
 export interface FreediveCompetition {

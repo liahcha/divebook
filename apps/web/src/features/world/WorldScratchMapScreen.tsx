@@ -9,6 +9,7 @@ import {
   type WorldDiveRegion,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
+import { DestinationPickerModal } from '../../components/DestinationPickerModal';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
 import { fetchOpenPhoto, type OpenPhotoResult } from '../../lib/open-atlas-api';
 
@@ -28,16 +29,6 @@ interface WorldScratchMapScreenProps {
   onStartLogAtSite: (region: WorldDiveRegion, site: GlobalDiveSite) => void;
   onToast: (msg: string) => void;
 }
-
-const CONTINENT_TABS = [
-  { key: 'ALL', label: '전체' },
-  { key: 'Asia', label: '아시아' },
-  { key: 'Oceania', label: '태평양·오세아니아' },
-  { key: 'MiddleEast', label: '홍해·중동' },
-  { key: 'Africa', label: '아프리카' },
-  { key: 'Americas', label: '아메리카·카리브' },
-  { key: 'Europe', label: '유럽' },
-] as const;
 
 const REGION_PROVINCE_LABEL: Record<string, string> = {
   'jeju-seogwipo': '제주도',
@@ -151,10 +142,9 @@ export function WorldScratchMapScreen({
   onUploadSiteMap,
   onStartLogAtSite,
 }: WorldScratchMapScreenProps) {
-  const [continent, setContinent] = useState<string>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedRegionId, setSelectedRegionId] = useState<string>(initialRegionId ?? 'nusa-penida');
   const [focusedSiteSlug, setFocusedSiteSlug] = useState<string | null>('manta-point');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [resortRatings, setResortRatings] = useState<Record<string, { rating: number; count: number }>>({});
   const [sitePhotos, setSitePhotos] = useState<Record<string, OpenPhotoResult>>({});
 
@@ -213,26 +203,9 @@ export function WorldScratchMapScreen({
     [scratchedRegions],
   );
 
-  // Instant Smart Search + Continent Filtering (Airbnb/AllTrails UX — zero nested dropdowns!)
-  const filteredRegions = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return WORLD_DIVE_REGIONS.filter((r) => {
-      if (continent !== 'ALL' && r.continent !== continent) return false;
-      if (!q) return true;
-      return (
-        r.nameKo.toLowerCase().includes(q) ||
-        r.nameEn.toLowerCase().includes(q) ||
-        r.countryKo.toLowerCase().includes(q) ||
-        r.countryEn.toLowerCase().includes(q) ||
-        (REGION_PROVINCE_LABEL[r.id] ?? '').toLowerCase().includes(q) ||
-        r.sites.some((s) => s.name.toLowerCase().includes(q))
-      );
-    });
-  }, [continent, searchQuery]);
-
   const activeRegion = useMemo(
-    () => WORLD_DIVE_REGIONS.find((r) => r.id === selectedRegionId) ?? filteredRegions[0] ?? WORLD_DIVE_REGIONS[0],
-    [selectedRegionId, filteredRegions],
+    () => WORLD_DIVE_REGIONS.find((r) => r.id === selectedRegionId) ?? WORLD_DIVE_REGIONS[0],
+    [selectedRegionId],
   );
 
   const focusedSite = useMemo(
@@ -260,7 +233,6 @@ export function WorldScratchMapScreen({
     if (initialRegionId) {
       const target = WORLD_DIVE_REGIONS.find((r) => r.id === initialRegionId);
       if (target) {
-        setContinent('ALL');
         setSelectedRegionId(target.id);
         setFocusedSiteSlug(target.sites[0]?.slug ?? null);
       }
@@ -362,86 +334,56 @@ export function WorldScratchMapScreen({
         </div>
       </div>
 
-      {/* 2. Modern Search-First Destination Explorer (Airbnb / AllTrails Style — Zero Clunky Selects!) */}
+      {/* 2. MyRealTrip-Style Destination Selector Bar (Zero horizontal scrolling!) */}
       <div className="card" style={{ padding: 12, boxShadow: '0 4px 0 var(--c-border)' }}>
-        <div style={{ position: 'relative', marginBottom: 8 }}>
-          <input
-            className="input-box"
-            style={{ minHeight: 42, fontSize: 13, paddingLeft: 12, paddingRight: 36 }}
-            placeholder="국가 · 섬 · 입수 포인트 검색 (예: 제주, 발리, Manta Point)"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: '#E6F0F3', borderRadius: '50%', width: 24, height: 24, fontWeight: 900, cursor: 'pointer' }}
-            >
-              ×
-            </button>
-          )}
-        </div>
-
-        {/* Continent One-Tap Filter Bar */}
-        <div style={{ display: 'flex', gap: 5, overflowX: 'auto', paddingBottom: 6, marginBottom: 6 }}>
-          {CONTINENT_TABS.map((ct) => (
-            <button
-              key={ct.key}
-              type="button"
-              className="pill"
-              onClick={() => setContinent(ct.key)}
-              style={{
-                minHeight: 32,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                border: '1.5px solid',
-                borderColor: continent === ct.key ? '#17323D' : 'var(--c-border)',
-                background: continent === ct.key ? '#17323D' : '#FFFFFF',
-                color: continent === ct.key ? '#FFFFFF' : 'var(--c-text)',
-              }}
-            >
-              {ct.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Horizontal Destination Chips (Country + Island at 1 Tap!) */}
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
-          {filteredRegions.map((r) => {
-            const active = r.id === activeRegion.id;
-            const done = scratchedRegions.has(r.id);
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => {
-                  setSelectedRegionId(r.id);
-                  setFocusedSiteSlug(r.sites[0]?.slug ?? null);
-                }}
-                style={{
-                  flexShrink: 0,
-                  borderRadius: 14,
-                  padding: '6px 10px',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  border: active ? '2px solid #14C7AB' : done ? '1.5px solid #B7ECE3' : '1px solid var(--c-border)',
-                  background: active ? '#EAFAF7' : '#FFFFFF',
-                }}
-              >
-                <div style={{ fontSize: 10, fontWeight: 800, color: done ? '#0D9E88' : 'var(--c-text-sub)' }}>
-                  {done ? '✓ ' : ''}{r.countryKo}
-                </div>
-                <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--c-text)' }}>{r.nameKo}</div>
-              </button>
-            );
-          })}
-        </div>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          style={{
+            width: '100%',
+            minHeight: 50,
+            borderRadius: 14,
+            border: '2px solid #14C7AB',
+            background: '#EAFAF7',
+            padding: '8px 13px',
+            marginBottom: 10,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, textAlign: 'left' }}>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: '#14C7AB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <AppIcon name="pin" size={17} color="#fff" />
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: '#0D9E88' }}>
+                {activeRegion.countryKo}{provinceText ? ` · ${provinceText}` : ''}
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--c-text)' }}>{activeRegion.nameKo}</div>
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 900,
+              color: '#0D9E88',
+              background: '#FFFFFF',
+              padding: '5px 11px',
+              borderRadius: 99,
+              border: '1px solid #BEECE3',
+            }}
+          >
+            지역 변경 ▾
+          </span>
+        </button>
 
         {/* Interactive Location Breadcrumb + Pin Legend */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-primary-deep)' }}>
-            {activeRegion.countryKo} › {provinceText ? `${provinceText} › ` : ''}{activeRegion.nameKo}
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text-sub)' }}>
+            Google 지도 · {focusedSite?.name ?? activeRegion.nameKo}
           </div>
           <div style={{ display: 'flex', gap: 7, fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
@@ -479,8 +421,11 @@ export function WorldScratchMapScreen({
           />
         </div>
 
-        {/* Quick Entry Site Selector Pills right under Google Maps */}
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginTop: 8, paddingBottom: 2 }}>
+        {/* Wrapped Entry Site Selector Grid (Zero horizontal scroll!) */}
+        <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginTop: 10, marginBottom: 6 }}>
+          입수 포인트 선택 ({activeRegion.sites.length}곳)
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {activeRegion.sites.map((s) => {
             const selected = focusedSite?.slug === s.slug;
             const dived = divedSiteSlugs.has(s.slug);
@@ -492,7 +437,6 @@ export function WorldScratchMapScreen({
                 onClick={() => setFocusedSiteSlug(s.slug)}
                 style={{
                   cursor: 'pointer',
-                  whiteSpace: 'nowrap',
                   minHeight: 34,
                   border: '1.5px solid',
                   borderColor: selected ? '#FFB02E' : dived ? '#14C7AB' : 'var(--c-border)',
@@ -690,6 +634,20 @@ export function WorldScratchMapScreen({
           </div>
         </div>
       )}
+      {/* MyRealTrip-Style Destination Picker Modal */}
+      <DestinationPickerModal
+        open={pickerOpen}
+        title="다이브맵 지역 선택"
+        selectedId={activeRegion.id}
+        visitedRegionIds={scratchedRegions}
+        onSelect={(opt) => {
+          if (opt?.region) {
+            setSelectedRegionId(opt.region.id);
+            setFocusedSiteSlug(opt.region.sites[0]?.slug ?? null);
+          }
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
     </div>
   );
 }

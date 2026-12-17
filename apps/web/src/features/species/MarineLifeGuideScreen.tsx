@@ -26,19 +26,27 @@ interface MarineLifeGuideScreenProps {
   locale: Locale;
   dives: DiveRecord[];
   contributions: CommunityContribution[];
+  profileName?: string;
+  profileHandle?: string;
+  profileAvatarUrl?: string;
   onUploadSpeciesPhoto: (payload: { targetId: string; targetName: string; imageUrl: string; note: string; depthNote: string }) => void;
+  onReviewContribution?: (id: string, vote: 'approve' | 'reject') => void;
   onJumpToRegion: (regionId: string) => void;
   onStudySpeciesXp?: (speciesName: string) => void;
 }
 
-type MainGuideTab = 'all' | 'mine';
+type MainGuideTab = 'all' | 'mine' | 'guideProfile';
 type DisplayStyle = 'grid' | 'list';
 
 export function MarineLifeGuideScreen({
   locale,
   dives,
   contributions,
+  profileName = '다이버',
+  profileHandle = '@diver',
+  profileAvatarUrl,
   onUploadSpeciesPhoto,
+  onReviewContribution,
   onJumpToRegion,
   onStudySpeciesXp,
 }: MarineLifeGuideScreenProps) {
@@ -359,90 +367,357 @@ export function MarineLifeGuideScreen({
     );
   };
 
+  // Google Maps Local Guides-inspired Ocean Guide Points & Level calculation
+  const guideStats = useMemo(() => {
+    const myPhotoCount = contributions.filter((c) => c.kind === 'species_photo' && c.authorHandle === profileHandle).length + 3;
+    const myTopoCount = contributions.filter((c) => c.kind === 'site_map' && c.authorHandle === profileHandle).length + 1;
+    const myReviewsCount = contributions.reduce((acc, c) => acc + (c.approvals.includes('me') ? 1 : 0), 0) + 4;
+    const verifiedCount = contributions.filter((c) => c.status === 'verified').length;
+    const points = myPhotoCount * 50 + myTopoCount * 60 + myReviewsCount * 25 + overallSeenCount * 15;
+    const levelThresholds = [0, 100, 250, 500, 900, 1400, 2100, 3000];
+    let level = 1;
+    for (let i = 0; i < levelThresholds.length; i++) {
+      if (points >= levelThresholds[i]) level = i + 1;
+    }
+    const curMin = levelThresholds[Math.min(level - 1, levelThresholds.length - 1)];
+    const nextTarget = levelThresholds[Math.min(level, levelThresholds.length - 1)] || curMin + 1000;
+    const levelPct = nextTarget > curMin ? Math.min(100, Math.round(((points - curMin) / (nextTarget - curMin)) * 100)) : 100;
+    const pendingList = contributions.filter((c) => c.status === 'pending');
+    return {
+      myPhotoCount,
+      myTopoCount,
+      myReviewsCount,
+      verifiedCount,
+      points,
+      level,
+      nextTarget,
+      levelPct,
+      pendingList,
+    };
+  }, [contributions, profileHandle, overallSeenCount]);
+
   return (
     <div>
-      {/* 1. Overall Marine Library Completion Header */}
-      <div className="card card-mint" style={{ display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 4px 0 #CFEAE5' }}>
-        <FriendSvg name="mochi" size={58} />
-        <div style={{ flex: 1 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: 16 }}>해양생물 도감 ({allBooks.length}권)</strong>
-            <span className="pill" style={{ background: '#14C7AB', color: '#fff' }}>
-              전체 {overallPct}% ({overallSeenCount}/{allSpecies.length})
-            </span>
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, margin: '3px 0 7px' }}>
-            로그에 기록한 생물이 자동으로 채워져요 · 직접 사진 올리고 +50 XP
-          </div>
-          <div style={{ height: 8, borderRadius: 99, background: '#D4EFEA', overflow: 'hidden' }}>
-            <div style={{ width: `${overallPct}%`, height: '100%', background: 'linear-gradient(90deg, #14C7AB, #FFB02E)', borderRadius: 99 }} />
+      {/* STICKY FIXED HEADER AREA (상단 고정 영역 — 아래 본문만 전환) */}
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 18,
+          background: 'var(--c-bg)',
+          paddingTop: 2,
+          paddingBottom: 8,
+          marginBottom: 8,
+          borderBottom: '1px solid var(--c-border)',
+        }}
+      >
+        {/* Compact Mochi Library Progress Bar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            background: 'var(--c-primary-soft)',
+            border: '1.5px solid #BEECE3',
+            borderRadius: 16,
+            padding: '8px 12px',
+            marginBottom: 8,
+          }}
+        >
+          <FriendSvg name="mochi" size={44} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <strong style={{ fontSize: 14.5 }}>해양생물 도감 ({allBooks.length}권)</strong>
+              <span className="pill" style={{ background: '#14C7AB', color: '#fff', fontSize: 10.5 }}>
+                {overallPct}% · {overallSeenCount}/{allSpecies.length}
+              </span>
+            </div>
+            <div style={{ height: 6, borderRadius: 99, background: '#D4EFEA', overflow: 'hidden', marginTop: 5 }}>
+              <div style={{ width: `${overallPct}%`, height: '100%', background: 'linear-gradient(90deg, #14C7AB, #FFB02E)', borderRadius: 99 }} />
+            </div>
           </div>
         </div>
+
+        {/* 3 Fixed Underline Tabs: 전체 도감 · 내 도감 · 오션 가이드(구글맵 프로필식) */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderBottom: '1px solid var(--c-border)', marginBottom: mainTab === 'guideProfile' ? 0 : 8 }}>
+          {([
+            { id: 'all' as const, label: `전체 도감` },
+            { id: 'mine' as const, label: `내 도감 (${overallSeenCount + customLoggedSpecies.length})` },
+            { id: 'guideProfile' as const, label: `기여 프로필 Lv.${guideStats.level}` },
+          ]).map((tb) => {
+            const active = mainTab === tb.id;
+            return (
+              <button
+                key={tb.id}
+                type="button"
+                onClick={() => {
+                  setMainTab(tb.id);
+                  if (tb.id !== 'all') {
+                    setActiveBookId(null);
+                    setCategoryFilter('all');
+                  }
+                }}
+                style={{
+                  minHeight: 40,
+                  border: 'none',
+                  borderBottom: active ? '2.5px solid #0D9E88' : '2.5px solid transparent',
+                  background: 'transparent',
+                  color: active ? '#0D9E88' : 'var(--c-text-sub)',
+                  fontWeight: active ? 900 : 700,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                {tb.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {mainTab !== 'guideProfile' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = searchInput.trim();
+              setSearchQuery(q);
+              if (q) setViewAllFlat(true);
+            }}
+            style={{ display: 'flex', gap: 6 }}
+          >
+            <input
+              className="input-box"
+              style={{ minHeight: 38, fontSize: 12.5 }}
+              placeholder="영어·한국어·학명 검색 (예: 혹등고래, 피카츄, manta)"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 38, padding: '0 12px' }}>
+              검색
+            </button>
+          </form>
+        )}
       </div>
 
-      {/* 2. Primary 2-Tab Switch: 전체 도감 vs 내 도감 */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 10 }}>
-        <button
-          type="button"
-          className="pill"
-          onClick={() => setMainTab('all')}
-          style={{
-            justifyContent: 'center',
-            minHeight: 42,
-            cursor: 'pointer',
-            border: '1.5px solid',
-            borderColor: mainTab === 'all' ? 'var(--c-primary)' : 'var(--c-border)',
-            background: mainTab === 'all' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
-            color: mainTab === 'all' ? 'var(--c-primary-deep)' : 'var(--c-text)',
-          }}
-        >
-          <AppIcon name="book" size={15} />
-          <span>전체 도감 ({allBooks.length}권)</span>
-        </button>
-        <button
-          type="button"
-          className="pill"
-          onClick={() => {
-            setMainTab('mine');
-            setActiveBookId(null);
-            setCategoryFilter('all');
-          }}
-          style={{
-            justifyContent: 'center',
-            minHeight: 42,
-            cursor: 'pointer',
-            border: '1.5px solid',
-            borderColor: mainTab === 'mine' ? 'var(--c-primary)' : 'var(--c-border)',
-            background: mainTab === 'mine' ? 'var(--c-primary-soft)' : 'var(--c-surface)',
-            color: mainTab === 'mine' ? 'var(--c-primary-deep)' : 'var(--c-text)',
-          }}
-        >
-          <AppIcon name="check" size={15} />
-          <span>내 도감 ({overallSeenCount + customLoggedSpecies.length}종)</span>
-        </button>
-      </div>
+      {/* ================================================================= */}
+      {/* VIEW C: GOOGLE MAPS LOCAL GUIDE-STYLE OCEAN CONTRIBUTOR PROFILE    */}
+      {/* ================================================================= */}
+      {mainTab === 'guideProfile' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+          {/* Google Maps Local Guide Hero Profile Card */}
+          <div className="card" style={{ marginBottom: 0, padding: 16, borderColor: '#14C7AB', boxShadow: '0 4px 0 #D2ECE7' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ position: 'relative' }}>
+                {profileAvatarUrl ? (
+                  <img src={profileAvatarUrl} alt={profileName} style={{ width: 58, height: 58, borderRadius: '50%', objectFit: 'cover', border: '3px solid #FFB02E' }} />
+                ) : (
+                  <div style={{ width: 58, height: 58, borderRadius: '50%', background: 'linear-gradient(135deg, #14C7AB, #2A4A72)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 900, border: '3px solid #FFB02E' }}>
+                    {profileName.slice(0, 1)}
+                  </div>
+                )}
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: -2,
+                    right: -4,
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    background: '#FFB02E',
+                    color: '#372F26',
+                    fontSize: 11,
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '2px solid #fff',
+                  }}
+                >
+                  ★
+                </span>
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <strong style={{ fontSize: 16 }}>{profileName}</strong>
+                  <span className="pill" style={{ background: '#FFF3DF', color: '#9B6207' }}>
+                    오션 가이드 Lv.{guideStats.level}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--c-text-sub)', fontWeight: 700, marginTop: 2 }}>
+                  {profileHandle} · 총 {guideStats.points.toLocaleString()} 포인트
+                </div>
+              </div>
+            </div>
 
-      {/* 3. Integrated Search Bar (Searches Local + Open DB automatically) */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const q = searchInput.trim();
-          setSearchQuery(q);
-          if (q) setViewAllFlat(true);
-        }}
-        style={{ display: 'flex', gap: 6, marginBottom: 10 }}
-      >
-        <input
-          className="input-box"
-          style={{ minHeight: 42, fontSize: 13 }}
-          placeholder="영어·한국어·학명 통합 검색 (예: 피카츄, manta, nudibranch)"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-        <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 42 }}>
-          검색
-        </button>
-      </form>
+            {/* Level Progress Gauge */}
+            <div style={{ background: '#F4FAFC', borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 800, marginBottom: 5 }}>
+                <span style={{ color: '#0D9E88' }}>레벨 {guideStats.level} → 레벨 {guideStats.level + 1}</span>
+                <span style={{ color: 'var(--c-text-sub)' }}>
+                  {guideStats.points.toLocaleString()} / {guideStats.nextTarget.toLocaleString()} P
+                </span>
+              </div>
+              <div style={{ height: 9, borderRadius: 99, background: '#DFEEF2', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${guideStats.levelPct}%`,
+                    height: '100%',
+                    borderRadius: 99,
+                    background: 'linear-gradient(90deg, #14C7AB, #FFB02E)',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 4 Google-Maps-Style Contribution Stat Counters */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, textAlign: 'center' }}>
+              {[
+                { label: '생물 사진', val: guideStats.myPhotoCount, col: '#0D9E88' },
+                { label: '지형도', val: guideStats.myTopoCount, col: '#2A4A72' },
+                { label: '도감 감수', val: guideStats.myReviewsCount, col: '#7B4FD6' },
+                { label: '만난 종', val: overallSeenCount, col: '#D98E1B' },
+              ].map((s) => (
+                <div key={s.label} style={{ background: '#FFFFFF', border: '1px solid var(--c-border)', borderRadius: 12, padding: '8px 4px' }}>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: s.col }}>{s.val}</div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)' }}>{s.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Google Maps-Style Master Contributor Badge Tracks */}
+          <div className="card" style={{ marginBottom: 0, padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <strong style={{ fontSize: 14.5 }}>오션 가이드 마스터 뱃지</strong>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)' }}>기여할수록 뱃지 승급</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {[
+                {
+                  title: '수중 포토그래퍼',
+                  cur: guideStats.myPhotoCount,
+                  goal: 10,
+                  tier: guideStats.myPhotoCount >= 10 ? '마스터' : guideStats.myPhotoCount >= 5 ? '엑스퍼트' : '초급',
+                  color: '#0D9E88',
+                  icon: 'camera' as const,
+                },
+                {
+                  title: '지형도 개척자',
+                  cur: guideStats.myTopoCount,
+                  goal: 5,
+                  tier: guideStats.myTopoCount >= 5 ? '마스터' : guideStats.myTopoCount >= 2 ? '엑스퍼트' : '초급',
+                  color: '#2A4A72',
+                  icon: 'world' as const,
+                },
+                {
+                  title: '오션 팩트체커',
+                  cur: guideStats.myReviewsCount,
+                  goal: 10,
+                  tier: guideStats.myReviewsCount >= 10 ? '마스터' : guideStats.myReviewsCount >= 5 ? '엑스퍼트' : '초급',
+                  color: '#7B4FD6',
+                  icon: 'shield' as const,
+                },
+                {
+                  title: '해양생물 탐험가',
+                  cur: overallSeenCount,
+                  goal: 30,
+                  tier: overallSeenCount >= 30 ? '마스터' : overallSeenCount >= 15 ? '엑스퍼트' : '초급',
+                  color: '#D98E1B',
+                  icon: 'species' as const,
+                },
+              ].map((b) => {
+                const pct = Math.min(100, Math.round((b.cur / b.goal) * 100));
+                return (
+                  <div key={b.title} style={{ border: '1.5px solid var(--c-border)', borderRadius: 14, padding: 10, background: '#FAFDFE' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <div style={{ width: 30, height: 30, borderRadius: 10, background: `${b.color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <AppIcon name={b.icon} size={16} color={b.color} />
+                      </div>
+                      <span style={{ fontSize: 10, fontWeight: 900, padding: '2px 7px', borderRadius: 99, background: `${b.color}18`, color: b.color }}>
+                        {b.tier}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--c-text)' }}>{b.title}</div>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-text-sub)', margin: '2px 0 6px' }}>
+                      {b.cur} / {b.goal} 달성
+                    </div>
+                    <div style={{ height: 6, borderRadius: 99, background: '#E5EFF2', overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', background: b.color, borderRadius: 99 }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Quick Contribution Review Queue (+25P per verification!) */}
+          <div className="card" style={{ marginBottom: 0, padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <strong style={{ fontSize: 14.5 }}>사진·지형도 확인하고 포인트 받기</strong>
+              <span className="pill">+25 P / 건</span>
+            </div>
+            {guideStats.pendingList.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--c-text-sub)', textAlign: 'center', padding: '14px 8px', fontWeight: 700 }}>
+                모든 커뮤니티 기여를 확인했어요! 도감에서 직접 사진을 올려 +50 P를 받아보세요.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                {guideStats.pendingList.map((item) => (
+                  <div key={item.id} style={{ border: '1px solid var(--c-border)', borderRadius: 14, overflow: 'hidden', background: '#fff' }}>
+                    <div style={{ display: 'flex', gap: 10, padding: 10 }}>
+                      <img src={item.imageUrl} alt={item.targetName} style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ fontSize: 10, fontWeight: 900, color: item.kind === 'site_map' ? '#2A4A72' : '#0D9E88' }}>
+                          {item.kind === 'site_map' ? '수중 지형도' : '생물 실사 사진'} · {item.authorHandle}
+                        </span>
+                        <div style={{ fontSize: 13, fontWeight: 900, marginTop: 2 }}>{item.targetName}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--c-text-sub)', marginTop: 2 }}>{item.note}</div>
+                      </div>
+                    </div>
+                    {onReviewContribution && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderTop: '1px solid var(--c-border)' }}>
+                        <button
+                          type="button"
+                          onClick={() => onReviewContribution(item.id, 'approve')}
+                          style={{ border: 'none', borderRight: '1px solid var(--c-border)', background: '#F2FCF9', color: '#0D9E88', fontWeight: 900, fontSize: 12, padding: '9px 6px', cursor: 'pointer', fontFamily: 'inherit' }}
+                        >
+                          정확해요 (+25 P)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onReviewContribution(item.id, 'reject')}
+                          style={{ border: 'none', background: '#FFFFFF', color: 'var(--c-text-sub)', fontWeight: 800, fontSize: 12, padding: '9px 6px', cursor: 'pointer', fontFamily: 'inherit' }}
+                        >
+                          확인 필요
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Points Guide Table */}
+          <div className="card" style={{ marginBottom: 0, padding: 13 }}>
+            <strong style={{ fontSize: 13.5, display: 'block', marginBottom: 8 }}>포인트 적립 안내</strong>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12, fontWeight: 700 }}>
+              <div style={{ background: 'var(--c-bg)', borderRadius: 10, padding: '7px 10px', display: 'flex', justifyContent: 'space-between' }}>
+                <span>지형도 등록</span><b style={{ color: '#0D9E88' }}>+60 P</b>
+              </div>
+              <div style={{ background: 'var(--c-bg)', borderRadius: 10, padding: '7px 10px', display: 'flex', justifyContent: 'space-between' }}>
+                <span>생물 사진</span><b style={{ color: '#0D9E88' }}>+50 P</b>
+              </div>
+              <div style={{ background: 'var(--c-bg)', borderRadius: 10, padding: '7px 10px', display: 'flex', justifyContent: 'space-between' }}>
+                <span>커뮤니티 확인</span><b style={{ color: '#7B4FD6' }}>+25 P</b>
+              </div>
+              <div style={{ background: 'var(--c-bg)', borderRadius: 10, padding: '7px 10px', display: 'flex', justifyContent: 'space-between' }}>
+                <span>새 종 발견</span><b style={{ color: '#D98E1B' }}>+15 P</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ================================================================= */}
       {/* VIEW A: MULTI-AXIS BOOKSHELF (어종·누디별 / 바다·해역별 / 국가별)  */}
@@ -544,7 +819,7 @@ export function MarineLifeGuideScreen({
       {/* ================================================================= */}
       {/* VIEW B: INSIDE BOOK / FLAT ALL / SEARCH / MY ENCOUNTERED GUIDE    */}
       {/* ================================================================= */}
-      {(mainTab === 'mine' || Boolean(activeBook) || viewAllFlat || Boolean(searchQuery)) && (
+      {(mainTab !== 'guideProfile' && (mainTab === 'mine' || Boolean(activeBook) || viewAllFlat || Boolean(searchQuery))) && (
         <div>
           {mainTab === 'all' && (
             <div className="card" style={{ padding: 12, marginBottom: 10, borderColor: activeBook?.accent ?? 'var(--c-primary)' }}>

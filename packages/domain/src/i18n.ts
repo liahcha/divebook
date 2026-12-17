@@ -26,7 +26,7 @@ export const WORLD_LANGUAGES: LanguageOption[] = [
 
 export const UI_LABELS: Record<string, Record<string, string>> = {
   ko: {
-    'nav.feed': '피드',
+    'nav.feed': '로그북',
     'nav.world': '다이브맵',
     'nav.together': '함께가요',
     'nav.species': '도감',
@@ -48,12 +48,12 @@ export const UI_LABELS: Record<string, Record<string, string>> = {
     'profile.title': '내 프로필 · 라이선스 · 설정',
     'profile.language': '앱 언어 (전세계 언어 지원)',
     'profile.license': '다이빙 라이선스 (에이전시 · 등급)',
-    'log.regional_species': '이 지역 주요 출몰 생물 추천',
+    'log.regional_species': '생물 도감',
     'log.manual_species_ph': '목록에 없는 생물 직접 입력 (예: 쏠배감펭)',
     'log.add': '추가',
   },
   en: {
-    'nav.feed': 'Feed',
+    'nav.feed': 'Logbook',
     'nav.world': 'Dive Map',
     'nav.together': 'Together',
     'nav.species': 'Guide',
@@ -75,7 +75,7 @@ export const UI_LABELS: Record<string, Record<string, string>> = {
     'profile.title': 'Profile · License · Settings',
     'profile.language': 'App Language (Worldwide)',
     'profile.license': 'Diving Certification (Agency & Level)',
-    'log.regional_species': 'Local Species Spotted Here',
+    'log.regional_species': 'Marine Guide',
     'log.manual_species_ph': 'Add unlisted species manually…',
     'log.add': 'Add',
   },
