@@ -12,7 +12,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { DEV_ACCOUNTS, type DevAccountProfile } from '@divebook/domain';
+import { DEV_ACCOUNTS, type DevAccountKey, type DevAccountProfile } from '@divebook/domain';
 import { firebaseAuth, firestoreDb } from './firebase';
 
 const SESSION_KEY = 'divebook_active_session_v2';
@@ -42,11 +42,12 @@ export function saveStoredSession(session: ActiveSession | null): void {
   }
 }
 
-export function loginAsDevAccount(kind: 'diver' | 'instructor' | 'resort'): ActiveSession {
-  const saved = loadCustomProfile(DEV_ACCOUNTS[kind].id);
+export function loginAsDevAccount(kind: DevAccountKey): ActiveSession {
+  const base = DEV_ACCOUNTS[kind];
+  const saved = loadCustomProfile(base.id);
   const session: ActiveSession = {
     kind: 'dev',
-    profile: saved ?? { ...DEV_ACCOUNTS[kind] },
+    profile: saved ? { ...base, ...saved, subscriptionPlan: saved.subscriptionPlan ?? base.subscriptionPlan } : { ...base },
   };
   saveStoredSession(session);
   return session;

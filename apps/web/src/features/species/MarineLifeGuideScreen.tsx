@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   getAllBookSpecies,
   getAllThemedMarineBooks,
+  getPlanEntitlements,
   isBookSpeciesEncountered,
   WORLD_DIVE_REGIONS,
   type CommunityContribution,
@@ -10,6 +11,7 @@ import {
   type MarineBookAxis,
   type MarineBookSpecies,
   type MarineGuideBook,
+  type SubscriptionPlan,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { FriendSvg } from '../../components/BubuSvg';
@@ -26,6 +28,7 @@ interface MarineLifeGuideScreenProps {
   locale: Locale;
   dives: DiveRecord[];
   contributions: CommunityContribution[];
+  subscriptionPlan?: SubscriptionPlan;
   profileName?: string;
   profileHandle?: string;
   profileAvatarUrl?: string;
@@ -35,6 +38,18 @@ interface MarineLifeGuideScreenProps {
   onStudySpeciesXp?: (speciesName: string) => void;
 }
 
+const SPECIES_ECOLOGY_TIPS: Record<string, { depth: string; habitat: string; tip: string }> = {
+  nudibranch: { depth: '3~25m', habitat: '산호초·해면·히드라·모래바닥', tip: '몸집이 1~5cm로 매우 작으므로 핀킥으로 모래가 일지 않게 중성부력을 유지하며 천천히 관찰하세요.' },
+  seahorse: { depth: '5~30m', habitat: '부채산호(고르고니안)·해초·모래 지형', tip: '스트로브/강한 라이트를 정면으로 오래 비추지 말고 1~2컷만 짧게 촬영해 주세요.' },
+  fish: { depth: '3~35m', habitat: '열대 산호초·암반·드롭오프', tip: '숨소리를 낮추고 천천히 접근하면 은신처로 숨지 않고 자연스러운 유영 모습을 보여줍니다.' },
+  invertebrate: { depth: '4~28m', habitat: '산호 틈새·블랙샌드·말미잘', tip: '파란고리문어·화려한 갑오징어 등 일부 종은 강한 독을 지니므로 절대 맨손으로 만지지 마세요.' },
+  coral: { depth: '5~35m', habitat: '조류가 통하는 수직 월·암반', tip: '부드러운 연산호와 부채산호는 작은 접촉에도 쉽게 손상됩니다. 1m 이상 안전 거리를 유지하세요.' },
+  shark: { depth: '10~40m', habitat: '외해 드롭오프·조류 채널·클리닝 스테이션', tip: '갑작스러운 팔 움직임을 피하고 시야를 유지하며 차분하게 호흡하면 상어가 가까이 선회합니다.' },
+  ray: { depth: '5~30m', habitat: '클리닝 스테이션·모래 평원·조류 채널', tip: '만타가오리 머리 위를 가로막지 말고 바닥 가까이 낮게 엎드려 기다리면 머리 위로 다가옵니다.' },
+  turtle: { depth: '2~25m', habitat: '얕은 산호 정원·해초 지대·월 쉼터', tip: '바다거북이 수면으로 숨 쉬러 올라가는 경로를 막지 말고 측면에서 거리를 두고 관찰하세요.' },
+  mammal: { depth: '0~30m', habitat: '외해 회유로·산호초 외곽·연안 해초지', tip: '고래·돌고래·듀공은 국제 보호종입니다. 추격하지 말고 물에 떠서 먼저 다가오기를 기다리세요.' },
+};
+
 type MainGuideTab = 'all' | 'mine' | 'guideProfile';
 type DisplayStyle = 'grid' | 'list';
 
@@ -42,6 +57,7 @@ export function MarineLifeGuideScreen({
   locale,
   dives,
   contributions,
+  subscriptionPlan = 'free',
   profileName = '다이버',
   profileHandle = '@diver',
   profileAvatarUrl,
@@ -50,6 +66,8 @@ export function MarineLifeGuideScreen({
   onJumpToRegion,
   onStudySpeciesXp,
 }: MarineLifeGuideScreenProps) {
+  const entitlements = useMemo(() => getPlanEntitlements(subscriptionPlan), [subscriptionPlan]);
+  const [selectedSpecies, setSelectedSpecies] = useState<MarineBookSpecies | null>(null);
   const [mainTab, setMainTab] = useState<MainGuideTab>('all');
   const [bookAxis, setBookAxis] = useState<'all' | MarineBookAxis>('all');
   const [activeBookId, setActiveBookId] = useState<string | null>(null);
@@ -153,19 +171,28 @@ export function MarineLifeGuideScreen({
     });
   }, [mainTab, activeBook, allSpecies, encounteredSet, categoryFilter, searchQuery]);
 
-  // 1) Automatically hydrate CC real photos for all visible curated species
+  // 1) Fast parallel batch photo hydration (up to 80 species so almost every species card has a real underwater photo!)
   useEffect(() => {
     let cancelled = false;
     const shouldHydrate = mainTab === 'mine' || Boolean(activeBook) || viewAllFlat || Boolean(searchQuery);
     if (!shouldHydrate) return;
 
     async function hydrate() {
-      for (const sp of visibleSpecies.slice(0, 24)) {
+      const queue = visibleSpecies.slice(0, 80).filter((sp) => !photoMap[sp.scientificName]?.photoUrl);
+      const BATCH = 5;
+      for (let i = 0; i < queue.length; i += BATCH) {
         if (cancelled) return;
-        if (photoMap[sp.scientificName]?.photoUrl) continue;
-        const res = await fetchOpenPhoto('species', sp.scientificName);
-        if (!cancelled && res.photoUrl) {
-          setPhotoMap((prev) => ({ ...prev, [sp.scientificName]: res }));
+        const chunk = queue.slice(i, i + BATCH);
+        const results = await Promise.all(
+          chunk.map(async (sp) => ({ sci: sp.scientificName, res: await fetchOpenPhoto('species', sp.scientificName) })),
+        );
+        if (cancelled) return;
+        const updates: Record<string, OpenPhotoResult> = {};
+        for (const r of results) {
+          if (r.res.photoUrl) updates[r.sci] = r.res;
+        }
+        if (Object.keys(updates).length > 0) {
+          setPhotoMap((prev) => ({ ...prev, ...updates }));
         }
       }
     }
@@ -264,6 +291,7 @@ export function MarineLifeGuideScreen({
       return (
         <div
           key={sp.id}
+          onClick={() => setSelectedSpecies(sp)}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -272,6 +300,7 @@ export function MarineLifeGuideScreen({
             borderRadius: 16,
             border: seen ? '1.5px solid #14C7AB' : '1px solid var(--c-border)',
             background: seen ? '#FFFFFF' : '#F8FBFC',
+            cursor: 'pointer',
           }}
         >
           <div style={{ position: 'relative', width: 66, height: 66, borderRadius: 12, overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(145deg, #0D4B6E, #1E8A94)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -299,7 +328,7 @@ export function MarineLifeGuideScreen({
               ))}
               <button
                 type="button"
-                onClick={() => { setUploadTarget(sp); setUploadPreview(''); setUploadNote(''); }}
+                onClick={(e) => { e.stopPropagation(); setUploadTarget(sp); setUploadPreview(''); setUploadNote(''); }}
                 style={{ border: 'none', background: '#FFF3DF', color: '#9B6207', borderRadius: 6, padding: '2px 6px', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}
               >
                 사진 기여 +50XP
@@ -313,6 +342,7 @@ export function MarineLifeGuideScreen({
     return (
       <div
         key={sp.id}
+        onClick={() => setSelectedSpecies(sp)}
         style={{
           borderRadius: 16,
           overflow: 'hidden',
@@ -320,6 +350,7 @@ export function MarineLifeGuideScreen({
           background: seen ? '#FFFFFF' : '#F8FBFC',
           display: 'flex',
           flexDirection: 'column',
+          cursor: 'pointer',
         }}
       >
         <div style={{ position: 'relative', height: 104, background: 'linear-gradient(145deg, #0E4B68, #1A7F9B)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
@@ -347,7 +378,7 @@ export function MarineLifeGuideScreen({
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 5 }}>
             <button
               type="button"
-              onClick={() => { setUploadTarget(sp); setUploadPreview(''); setUploadNote(''); }}
+              onClick={(e) => { e.stopPropagation(); setUploadTarget(sp); setUploadPreview(''); setUploadNote(''); }}
               style={{ border: 'none', background: '#FFF3DF', color: '#9B6207', borderRadius: 7, padding: '2px 6px', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}
             >
               사진 +50XP
@@ -355,7 +386,7 @@ export function MarineLifeGuideScreen({
             {onStudySpeciesXp && (
               <button
                 type="button"
-                onClick={() => onStudySpeciesXp(sp.commonKo)}
+                onClick={(e) => { e.stopPropagation(); onStudySpeciesXp(sp.commonKo); }}
                 style={{ border: 'none', background: '#EAFAF7', color: '#0D9E88', borderRadius: 7, padding: '2px 6px', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}
               >
                 학습 +10XP
@@ -969,7 +1000,24 @@ export function MarineLifeGuideScreen({
                     return (
                       <div
                         key={`open-${item.id}-${item.scientificName}`}
-                        style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid var(--c-border)', background: '#FFFFFF', display: 'flex', flexDirection: displayStyle === 'list' ? 'row' : 'column' }}
+                        onClick={() => {
+                          setPhotoMap((prev) => ({
+                            ...prev,
+                            [item.scientificName]: { photoUrl: item.photoUrl, attribution: item.attribution, wikipediaUrl: item.wikipediaUrl },
+                          }));
+                          setSelectedSpecies({
+                            id: `open-${item.id}`,
+                            bookId: activeBook?.id ?? 'book-pacific-fish',
+                            scientificName: item.scientificName,
+                            commonEn: item.commonEn,
+                            commonKo: item.commonKo,
+                            family: item.iconicTaxon,
+                            category: iconKey === 'whale' ? 'mammal' : iconKey === 'nudibranch' ? 'nudibranch' : iconKey === 'shark' || iconKey === 'whale_shark' || iconKey === 'hammerhead' ? 'shark' : iconKey === 'ray' || iconKey === 'manta' ? 'ray' : iconKey === 'turtle' ? 'turtle' : iconKey === 'coral' ? 'coral' : 'fish',
+                            iconKey,
+                            regions: ['전세계 해역'],
+                          });
+                        }}
+                        style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid var(--c-border)', background: '#FFFFFF', display: 'flex', flexDirection: displayStyle === 'list' ? 'row' : 'column', cursor: 'pointer' }}
                       >
                         <div style={{ position: 'relative', width: displayStyle === 'list' ? 76 : '100%', height: displayStyle === 'list' ? 76 : 98, flexShrink: 0, background: '#0E4B68' }}>
                           <img src={item.photoUrl} alt={item.commonEn} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
@@ -1012,6 +1060,170 @@ export function MarineLifeGuideScreen({
       <div className="legal-note">
         도감 정보는 참고용입니다. 보호종·위험종 관찰 시 현지 가이드 안내를 따라주세요.
       </div>
+
+      {/* Species Detail Sheet (Tap any fish/creature card to view full encyclopedia info!) */}
+      {selectedSpecies && (() => {
+        const sp = selectedSpecies;
+        const verifiedPhoto = verifiedCommunityPhotoBySpecies.get(sp.id);
+        const photoInfo = photoMap[sp.scientificName];
+        const heroPhoto = verifiedPhoto?.imageUrl || photoInfo?.photoUrl;
+        const eco = SPECIES_ECOLOGY_TIPS[sp.category] ?? SPECIES_ECOLOGY_TIPS.fish;
+        const matchedLogs = dives.filter((d) =>
+          d.species.some((logged) => isBookSpeciesEncountered(sp, [logged.trim().toLowerCase()])),
+        );
+        return (
+          <div
+            style={{ position: 'fixed', inset: 0, background: 'rgba(12,24,31,.62)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 75, padding: 12 }}
+            onClick={() => setSelectedSpecies(null)}
+          >
+            <div
+              className="card"
+              style={{ width: '100%', maxWidth: 416, maxHeight: '88dvh', overflowY: 'auto', margin: 0, padding: 0 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Hero Underwater Photo */}
+              <div style={{ position: 'relative', height: 210, background: 'linear-gradient(135deg, #0D3C55, #14C7AB)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {heroPhoto ? (
+                  <img src={heroPhoto} alt={sp.commonEn} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                ) : (
+                  <SpeciesIcon iconKey={sp.iconKey} size={88} />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedSpecies(null)}
+                  style={{ position: 'absolute', top: 12, right: 12, border: 'none', background: 'rgba(13,30,38,0.72)', color: '#fff', borderRadius: 99, padding: '6px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                >
+                  닫기
+                </button>
+                <div style={{ position: 'absolute', bottom: 10, left: 12, display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  {matchedLogs.length > 0 && (
+                    <span style={{ fontSize: 10.5, fontWeight: 900, background: '#14C7AB', color: '#fff', borderRadius: 99, padding: '3px 9px' }}>
+                      내가 {matchedLogs.length}회 만남 ✓
+                    </span>
+                  )}
+                  {sp.isProtected && (
+                    <span style={{ fontSize: 10.5, fontWeight: 900, background: '#2A4A72', color: '#fff', borderRadius: 99, padding: '3px 9px' }}>
+                      국제 보호종
+                    </span>
+                  )}
+                  {sp.isHazardous && (
+                    <span style={{ fontSize: 10.5, fontWeight: 900, background: '#E05A63', color: '#fff', borderRadius: 99, padding: '3px 9px' }}>
+                      독성/주의 생물
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <div style={{ background: '#F0F8FA', borderRadius: 14, padding: 6 }}>
+                    <SpeciesIcon iconKey={sp.iconKey} size={34} />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--c-text)' }}>{sp.commonKo}</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#3B6678' }}>{sp.commonEn}</div>
+                    <div style={{ fontSize: 11.5, fontStyle: 'italic', color: 'var(--c-text-sub)' }}>
+                      {sp.scientificName}{sp.family ? ` · ${sp.family}` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Key Ecological Grid */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+                  <div style={{ background: '#F4FAFC', borderRadius: 12, padding: '9px 11px', border: '1px solid var(--c-border)' }}>
+                    <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)' }}>주요 서식 수심</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 900, color: '#0D9E88', marginTop: 2 }}>{eco.depth}</div>
+                  </div>
+                  <div style={{ background: '#F4FAFC', borderRadius: 12, padding: '9px 11px', border: '1px solid var(--c-border)' }}>
+                    <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)' }}>주 서식 환경</div>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-text)', marginTop: 2 }}>{eco.habitat}</div>
+                  </div>
+                </div>
+
+                {/* Diver Observation Tip & Plan-gated Ecological Deep-Dive */}
+                <div style={{ background: '#FAF4E8', border: '1px solid #E2D6C0', borderRadius: 14, padding: 12, marginBottom: 12 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 900, color: '#9B6207', marginBottom: 4 }}>다이버 관찰 포인트</div>
+                  <div style={{ fontSize: 12.5, lineHeight: 1.55, color: '#372F26' }}>{eco.tip}</div>
+                  {entitlements.canViewAllMarineSpeciesDetails ? (
+                    photoInfo?.summary && (
+                      <div style={{ fontSize: 11.5, lineHeight: 1.5, color: '#5A4B38', marginTop: 8, paddingTop: 8, borderTop: '1px dashed #DDD0B8' }}>
+                        {photoInfo.summary}
+                      </div>
+                    )
+                  ) : (
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#0D9E88', marginTop: 8, paddingTop: 8, borderTop: '1px dashed #DDD0B8' }}>
+                      오픈워터 이상 플랜에서는 종별 상세 생태 해설과 계절별 출몰 지수를 무제한으로 볼 수 있어요.
+                    </div>
+                  )}
+                </div>
+
+                {/* Regions (Tap to jump to Dive Map) */}
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 6 }}>주요 출몰 다이빙 지역 (탭하면 다이브맵 이동)</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {sp.regions.map((rn) => (
+                      <button
+                        key={rn}
+                        type="button"
+                        className="pill"
+                        style={{ border: '1px solid var(--c-border)', background: '#fff', cursor: 'pointer' }}
+                        onClick={() => {
+                          const target = WORLD_DIVE_REGIONS.find((r) => rn.includes(r.nameKo) || r.nameKo.includes(rn));
+                          setSelectedSpecies(null);
+                          if (target) onJumpToRegion(target.id);
+                        }}
+                      >
+                        <AppIcon name="pin" size={11} color="#0D9E88" /> {rn}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* My Encounter History */}
+                {matchedLogs.length > 0 && (
+                  <div style={{ background: '#EAFAF7', borderRadius: 12, padding: 10, marginBottom: 12 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 900, color: '#0D9E88', marginBottom: 4 }}>
+                      내 다이빙 로그 조우 기록 ({matchedLogs.length}회)
+                    </div>
+                    {matchedLogs.slice(0, 3).map((d) => (
+                      <div key={d.id} style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--c-text)' }}>
+                        • {d.date} · {d.site} ({d.region}) · {d.depthM}m
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-3d btn-amber"
+                    style={{ minHeight: 42, fontSize: 12.5 }}
+                    onClick={() => {
+                      setSelectedSpecies(null);
+                      setUploadTarget(sp);
+                      setUploadPreview('');
+                      setUploadNote('');
+                    }}
+                  >
+                    사진 기여 (+50P)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-3d btn-mint"
+                    style={{ minHeight: 42, fontSize: 12.5 }}
+                    onClick={() => {
+                      onStudySpeciesXp?.(sp.commonKo);
+                      setSelectedSpecies(null);
+                    }}
+                  >
+                    도감 학습 (+10XP)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* User Species Photo Contribution Modal (Peer-Verified +50 XP!) */}
       {uploadTarget && (

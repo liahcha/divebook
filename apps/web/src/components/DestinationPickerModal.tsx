@@ -27,30 +27,37 @@ interface DestinationPickerModalProps {
 const GROUPS = [
   { key: 'popular', label: '인기 여행지' },
   { key: 'korea', label: '대한민국' },
+  { key: 'east_asia', label: '일본·대만' },
   { key: 'sea', label: '동남아시아' },
-  { key: 'jp_pac', label: '일본·태평양' },
+  { key: 'oceania', label: '태평양·호주' },
   { key: 'redsea_io', label: '홍해·인도양' },
   { key: 'americas', label: '아메리카' },
   { key: 'eu_af', label: '유럽·아프리카' },
 ] as const;
 
 const POPULAR_IDS = [
-  'jeju-seogwipo',
+  'jeju',
   'bohol-panglao',
   'nusa-penida',
+  'taiwan-xiaoliuqiu',
   'moalboal',
   'okinawa-kerama',
   'palau',
-  'komodo',
-  'maldives-ari',
+  'egypt-dahab',
 ];
 
 function mapRegionToGroup(r: WorldDiveRegion): string {
   if (r.countryCode === 'KR') return 'korea';
-  if (['PH', 'ID', 'MY', 'TH'].includes(r.countryCode)) return 'sea';
-  if (['JP', 'PW', 'MP', 'FM', 'AU', 'FJ', 'PF'].includes(r.countryCode) || r.continent === 'Oceania') return 'jp_pac';
-  if (['EG', 'MV', 'OM'].includes(r.countryCode) || r.continent === 'MiddleEast') return 'redsea_io';
+  if (['JP', 'TW', 'CN', 'HK'].includes(r.countryCode)) return 'east_asia';
+  if (['PH', 'ID', 'MY', 'TH', 'VN', 'MM', 'KH', 'SG', 'TL'].includes(r.countryCode)) return 'sea';
+  if (['PW', 'MP', 'GU', 'FM', 'AU', 'NZ', 'FJ', 'PF', 'PG', 'TO', 'SB', 'VU', 'NC'].includes(r.countryCode) || r.continent === 'Oceania') {
+    return 'oceania';
+  }
+  if (['EG', 'MV', 'OM', 'JO', 'SA', 'LK', 'SC', 'MU'].includes(r.countryCode) || r.continent === 'MiddleEast') {
+    return 'redsea_io';
+  }
   if (r.continent === 'Americas') return 'americas';
+  if (r.continent === 'Asia') return 'sea';
   return 'eu_af';
 }
 

@@ -5,6 +5,10 @@ import {
   BUBU_XP_ACTIVITIES,
   computeBubuLevelProgress,
   formatCopy,
+  getPlanEntitlements,
+  getPlanLabelKo,
+  SUBSCRIPTION_PLAN_TIERS,
+  type BillingCycle,
   type BubuCosmetics,
   type BubuXpActivity,
   type CommunityContribution,
@@ -90,9 +94,11 @@ export function BubuGrowAndBadgesScreen({
   const [wardrobeSlot, setWardrobeSlot] = useState<keyof BubuCosmetics>('head');
   const [reviewOpen, setReviewOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('annual');
   const [standardFilter, setStandardFilter] = useState<string>('all');
 
   const progress = computeBubuLevelProgress(xp);
+  const entitlements = getPlanEntitlements(subscriptionPlan);
   const t = (key: string) => formatCopy(locale, key);
 
   const limitedBadges = BADGES_CATALOG.filter((b) => b.tier === 'limited');
@@ -107,8 +113,7 @@ export function BubuGrowAndBadgesScreen({
   const standardEarnedCount = standardBadges.filter((b) => earnedBadgeCodes.has(b.code)).length;
   const pendingReviews = contributions.filter((c) => c.status === 'pending');
 
-  const planLabel =
-    subscriptionPlan === 'pro_annual' ? 'Pro 연구독' : subscriptionPlan === 'plus_monthly' ? 'Plus 월구독' : 'Free 무료';
+  const planLabel = getPlanLabelKo(subscriptionPlan);
 
   return (
     <div>
@@ -447,7 +452,8 @@ export function BubuGrowAndBadgesScreen({
               </button>
               {BUBU_COSMETIC_SHOP.filter((c) => c.slot === wardrobeSlot).map((item) => {
                 const key = `${item.slot}:${item.value}`;
-                const owned = item.costPearls === 0 || ownedCosmetics.has(key);
+                const freeByPlan = entitlements.canUnlockLegendCosmeticsFree;
+                const owned = freeByPlan || item.costPearls === 0 || ownedCosmetics.has(key);
                 const equipped = cosmetics[item.slot] === item.value;
                 return (
                   <button
@@ -803,71 +809,106 @@ export function BubuGrowAndBadgesScreen({
       </>
       )}
 
-      {/* Membership Plan Comparison Sheet (Free / Plus Monthly / Pro Annual) */}
+      {/* Membership Plan Comparison Sheet (무료 / 오픈워터 / 어드밴스드 × 월·연 구독) */}
       {planModalOpen && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(12,24,31,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 60, padding: 14 }}
           onClick={(e) => { if (e.target === e.currentTarget) setPlanModalOpen(false); }}
         >
-          <div className="card" style={{ width: '100%', maxWidth: 410, margin: 0, maxHeight: '85vh', overflowY: 'auto' }}>
+          <div className="card" style={{ width: '100%', maxWidth: 410, margin: 0, maxHeight: '88vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <strong style={{ fontSize: 16 }}>Dive Book 멤버십 플랜</strong>
+              <strong style={{ fontSize: 16 }}>멤버십 플랜 선택</strong>
               <button type="button" className="pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setPlanModalOpen(false)}>닫기</button>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 10 }}>
-              안전 경고·수동 로그·도장·커뮤니티 기여는 영구 무료이며, 자동 동기화·오프라인 지형도·클라우드 아카이브를 플랜별로 제공합니다.
+            <div style={{ fontSize: 11.5, color: 'var(--c-text-sub)', fontWeight: 700, marginBottom: 10 }}>
+              무료 · 오픈워터 · 어드밴스드 3단계 등급과 월간/연간 결제를 자유롭게 선택할 수 있어요.
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {([
-                {
-                  id: 'free' as const,
-                  title: 'Free (영구 무료)',
-                  price: '₩0 / 월',
-                  perks: '무제한 수동 로그(레크/테크/프리) · 전세계 생물도감 · 다이브맵 · 강사/리조트 도장 · 커뮤니티 함께가요',
-                },
-                {
-                  id: 'plus_monthly' as const,
-                  title: 'Plus 월구독',
-                  price: '₩5,900 / 월',
-                  perks: 'Perdix·Suunto·Garmin 무제한 자동 동기화 · AI 생물 자동식별 무제한 · 오프라인 지형도 팩 · 클라우드 사진 500장',
-                },
-                {
-                  id: 'pro_annual' as const,
-                  title: 'Pro 연구독 (30% 할인)',
-                  price: '₩49,000 / 년',
-                  perks: 'Plus 전체 + 무제한 클라우드 아카이브 · My Dive Year 매거진 PDF · 테크니컬 다중가스/감압 프로파일 · 레전드 Bubu 코스메틱',
-                },
-              ]).map((pl) => {
-                const active = subscriptionPlan === pl.id;
+
+            {/* Monthly vs Annual Billing Toggle */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, background: '#F0F6F8', padding: 4, borderRadius: 13, marginBottom: 12 }}>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('monthly')}
+                style={{
+                  minHeight: 36,
+                  borderRadius: 10,
+                  border: 'none',
+                  background: billingCycle === 'monthly' ? '#FFFFFF' : 'transparent',
+                  color: billingCycle === 'monthly' ? '#17323D' : 'var(--c-text-sub)',
+                  fontWeight: 900,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                월간 구독
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('annual')}
+                style={{
+                  minHeight: 36,
+                  borderRadius: 10,
+                  border: 'none',
+                  background: billingCycle === 'annual' ? '#FFFFFF' : 'transparent',
+                  color: billingCycle === 'annual' ? '#0D9E88' : 'var(--c-text-sub)',
+                  fontWeight: 900,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                연간 구독 (최대 33% 할인)
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {SUBSCRIPTION_PLAN_TIERS.map((pl) => {
+                const targetPlanId = pl.tier === 'free' ? 'free' : billingCycle === 'annual' ? pl.annualPlanId : pl.monthlyPlanId;
+                const active = subscriptionPlan === targetPlanId;
+                const priceLabel =
+                  pl.tier === 'free'
+                    ? '₩0 / 평생'
+                    : billingCycle === 'annual'
+                      ? `₩${pl.annualPriceKrw.toLocaleString()} / 년`
+                      : `₩${pl.monthlyPriceKrw.toLocaleString()} / 월`;
                 return (
                   <button
-                    key={pl.id}
+                    key={pl.tier}
                     type="button"
                     onClick={() => {
-                      onChangePlan(pl.id);
-                      onToast(`${pl.title} 플랜으로 변경했어요!`);
+                      onChangePlan(targetPlanId);
+                      onToast(`${getPlanLabelKo(targetPlanId)} 플랜이 적용되었어요!`);
                     }}
                     style={{
                       textAlign: 'left',
-                      padding: 12,
+                      padding: 13,
                       borderRadius: 16,
-                      border: active ? '2px solid #14C7AB' : '1.5px solid var(--c-border)',
-                      background: active ? '#EAFAF7' : '#FFFFFF',
+                      border: active ? `2px solid ${pl.accent}` : '1.5px solid var(--c-border)',
+                      background: active ? '#F5FCFA' : '#FFFFFF',
                       cursor: 'pointer',
+                      fontFamily: 'inherit',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <strong style={{ fontSize: 14, color: 'var(--c-text)' }}>{pl.title}</strong>
-                      <span className="pill" style={{ background: active ? '#14C7AB' : '#FFF3DF', color: active ? '#fff' : '#9B6207' }}>{pl.price}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                      <strong style={{ fontSize: 14.5, color: 'var(--c-text)' }}>{pl.titleKo}</strong>
+                      <span className="pill" style={{ background: active ? pl.accent : '#FFF3DF', color: active ? '#fff' : '#9B6207' }}>
+                        {priceLabel}
+                      </span>
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--c-text-sub)', lineHeight: '16px' }}>{pl.perks}</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-sub)', marginBottom: 6 }}>{pl.subtitleKo}</div>
+                    <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5, color: '#34505B', lineHeight: '18px' }}>
+                      {pl.features.map((ft) => (
+                        <li key={ft}>{ft}</li>
+                      ))}
+                    </ul>
                   </button>
                 );
               })}
             </div>
             <div style={{ textAlign: 'center', marginTop: 10 }}>
               <button type="button" className="btn btn-white btn-sm" onClick={() => { setPlanModalOpen(false); onGoWorld(); }}>
-                다이브맵에서 오프라인 팩 보기
+                다이브맵에서 확인하기
               </button>
             </div>
           </div>

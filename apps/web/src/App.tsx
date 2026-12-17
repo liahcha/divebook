@@ -156,6 +156,26 @@ export function App() {
   const t = (key: string, vars?: Record<string, string | number>) => formatCopy(locale, key, vars);
   const ui = (key: string, vars?: Record<string, string | number>) => translateUi(locale, key, vars);
 
+  function navigateTab(next: TabKey) {
+    setTab(next);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [tab]);
+
+  function handleChangePlan(nextPlan: SubscriptionPlan) {
+    setSubscriptionPlan(nextPlan);
+    if (session) {
+      handleUpdateProfile({ ...session.profile, subscriptionPlan: nextPlan });
+    }
+  }
+
   function handleChangeLocale(nextLang: string) {
     setLocale(nextLang);
     try {
@@ -169,7 +189,7 @@ export function App() {
   };
 
   async function refreshLocal(activeProfileId: string) {
-    await ensureDevSeedLoaded();
+    await ensureDevSeedLoaded(activeProfileId);
     const [dList, sList, rList, qLen] = await Promise.all([
       localDb.dives.where('ownerId').equals(activeProfileId).sortBy('timestampMs'),
       localDb.stamps.where('ownerId').equals(activeProfileId).toArray(),
@@ -211,6 +231,7 @@ export function App() {
     setPearls(session.profile.pearls);
     setTanks(session.profile.tanks);
     setMode(session.profile.preferredMode);
+    setSubscriptionPlan(session.profile.subscriptionPlan ?? 'free');
     setSettings(loadUserDiveSettings(session.profile.id));
     setSelectedDiveId(null);
     void (async () => {
@@ -817,6 +838,7 @@ export function App() {
             locale={locale}
             dives={dives}
             contributions={contributions}
+            subscriptionPlan={subscriptionPlan}
             profileName={profile.displayName}
             profileHandle={profile.handle}
             profileAvatarUrl={profile.avatarUrl}
@@ -824,7 +846,7 @@ export function App() {
             onReviewContribution={handleReviewContribution}
             onJumpToRegion={(rId) => {
               setWorldFocusRegionId(rId);
-              setTab('world');
+              navigateTab('world');
             }}
             onStudySpeciesXp={(speciesName) => {
               setCompletedActivities((prev) => new Set(prev).add('act-species'));
@@ -1128,6 +1150,7 @@ export function App() {
           <ScubaLogComposer
             mode={mode}
             locale={locale}
+            subscriptionPlan={subscriptionPlan}
             settings={settings}
             existingDives={dives}
             initialTourId={composerContext.tourId}
@@ -1409,7 +1432,7 @@ export function App() {
             justLeveledUp={justLeveledUp}
             contributions={contributions}
             subscriptionPlan={subscriptionPlan}
-            onChangePlan={setSubscriptionPlan}
+            onChangePlan={handleChangePlan}
             onReviewContribution={handleReviewContribution}
             onClaimXpActivity={handleClaimXpActivity}
             onEquipOrBuyCosmetic={handleEquipOrBuyCosmetic}
@@ -1509,11 +1532,13 @@ export function App() {
           />
         )}
 
-        {/* 11. TOGETHER COMMUNITY (동행 매칭 · 번개 모임 · 게시판) */}
+        {/* 11. TOGETHER COMMUNITY (함께가요 · 투어모집 · 게시판) */}
         {tab === 'together' && (
           <TogetherCommunityScreen
             profile={profile}
             locale={locale}
+            diveCount={dives.length}
+            onUpdateProfile={handleUpdateProfile}
             onNotify={showToast}
             onRewardXp={(amt, reason) => awardSafeXpAndPearls(amt, 'community_verify', Math.max(5, Math.round(amt / 2)), `${reason} (+${amt} XP)`)}
           />
@@ -1603,29 +1628,40 @@ export function App() {
             <div style={{ fontSize: 12, color: 'var(--c-text-sub)', marginBottom: 12 }}>
               현재: <strong>{profile.displayName}</strong> ({profile.agency} {profile.level})
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button className="btn btn-primary" onClick={() => { setSession(loginAsDevAccount('diver')); setTab('feed'); setAccountModal(false); }}>
-                <AppIcon name="scuba" size={18} color="#fff" />
-                <span>다이버 계정 (150로그)</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)' }}>구독 플랜별 테스트 계정</div>
+              <button className="btn btn-white btn-sm" style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px' }} onClick={() => { setSession(loginAsDevAccount('diver')); navigateTab('feed'); setAccountModal(false); }}>
+                <span>다이버 · 무료 (프리)</span>
+                <span className="pill" style={{ background: '#F0F5F7', color: '#536E7A' }}>Free</span>
               </button>
-              <button className="btn btn-white" onClick={() => { setSession(loginAsDevAccount('instructor')); setTab('stamps'); setAccountModal(false); }}>
-                <AppIcon name="stamp" size={17} color="#C2621F" />
-                <span>강사 계정 (Daniel K.)</span>
+              <button className="btn btn-primary btn-sm" style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px' }} onClick={() => { setSession(loginAsDevAccount('diver_openwater')); navigateTab('feed'); setAccountModal(false); }}>
+                <span>다이버 · 오픈워터 (기본플랜)</span>
+                <span className="pill" style={{ background: 'rgba(255,255,255,0.25)', color: '#fff' }}>OW 월구독</span>
               </button>
-              <button className="btn btn-white" onClick={() => { setSession(loginAsDevAccount('resort')); setTab('stamps'); setAccountModal(false); }}>
-                <AppIcon name="resort" size={17} color="#0D9E88" />
-                <span>리조트 계정 (Penida Blue)</span>
+              <button className="btn btn-sm" style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px', background: '#7B4FD6', color: '#fff', boxShadow: '0 4px 0 #5B35AD' }} onClick={() => { setSession(loginAsDevAccount('diver_advanced')); navigateTab('feed'); setAccountModal(false); }}>
+                <span>다이버 · 어드밴스드 (고급플랜)</span>
+                <span className="pill" style={{ background: 'rgba(255,255,255,0.22)', color: '#fff' }}>ADV 연구독</span>
               </button>
-              <button className="btn btn-white" onClick={() => { setTab('settings'); setAccountModal(false); }}>
-                <AppIcon name="settings" size={17} />
-                <span>프로필 · 라이선스 · 언어 · 컴퓨터 설정</span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginTop: 2 }}>
+                <button className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={() => { setSession(loginAsDevAccount('instructor')); navigateTab('stamps'); setAccountModal(false); }}>
+                  <AppIcon name="stamp" size={16} color="#C2621F" />
+                  <span>강사</span>
+                </button>
+                <button className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={() => { setSession(loginAsDevAccount('resort')); navigateTab('stamps'); setAccountModal(false); }}>
+                  <AppIcon name="resort" size={16} color="#0D9E88" />
+                  <span>리조트</span>
+                </button>
+              </div>
+              <button className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={() => { navigateTab('bubu'); setAccountModal(false); }}>
+                <AppIcon name="settings" size={16} />
+                <span>마이 · 프로필 · 설정</span>
               </button>
               <button
-                className="btn btn-white"
-                style={{ color: 'var(--c-danger)', borderColor: 'var(--c-danger)' }}
+                className="btn btn-white btn-sm"
+                style={{ width: '100%', color: 'var(--c-danger)', borderColor: 'var(--c-danger)' }}
                 onClick={async () => { await signOutAll(); setSession(null); setAccountModal(false); }}
               >
-                <AppIcon name="logout" size={17} color="#E05A63" />
+                <AppIcon name="logout" size={16} color="#E05A63" />
                 <span>로그아웃</span>
               </button>
             </div>
@@ -1641,35 +1677,35 @@ export function App() {
           aria-label="New Dive Log"
           onClick={() => {
             setComposerContext({});
-            setTab('log');
+            navigateTab('log');
           }}
         >
           <AppIcon name="plus" size={26} color="#fff" />
         </button>
       )}
 
-      {/* 5-Tab Bottom Navigation: 피드 · 다이브맵 · 함께가요 · 도감 · 마이 */}
+      {/* 5-Tab Bottom Navigation: 로그북 · 다이브맵 · 함께가요 · 도감 · 마이 (탭 클릭 시 항상 최상단 스크롤!) */}
       <nav className="tab-bar" aria-label="Main Tabs">
-        <button className={`tab-btn ${tab === 'feed' || tab === 'tours' || tab === 'detail' ? 'active' : ''}`} onClick={() => setTab('feed')}>
+        <button className={`tab-btn ${tab === 'feed' || tab === 'tours' || tab === 'detail' ? 'active' : ''}`} onClick={() => navigateTab('feed')}>
           <AppIcon name="feed" size={20} />
           <span style={{ marginTop: 2 }}>{ui('nav.feed')}</span>
         </button>
-        <button className={`tab-btn ${tab === 'world' ? 'active' : ''}`} onClick={() => setTab('world')}>
+        <button className={`tab-btn ${tab === 'world' ? 'active' : ''}`} onClick={() => navigateTab('world')}>
           <AppIcon name="world" size={20} />
           <span style={{ marginTop: 2 }}>{ui('nav.world')}</span>
         </button>
-        <button className={`tab-btn ${tab === 'together' ? 'active' : ''}`} onClick={() => setTab('together')}>
+        <button className={`tab-btn ${tab === 'together' ? 'active' : ''}`} onClick={() => navigateTab('together')}>
           <AppIcon name="users" size={20} />
           <span style={{ marginTop: 2 }}>{ui('nav.together')}</span>
         </button>
         <button
           className={`tab-btn ${(isInstructor || isResort ? tab === 'stamps' || tab === 'stampEditor' : tab === 'species') ? 'active' : ''}`}
-          onClick={() => setTab(isInstructor || isResort ? 'stamps' : 'species')}
+          onClick={() => navigateTab(isInstructor || isResort ? 'stamps' : 'species')}
         >
           <AppIcon name={isResort ? 'resort' : isInstructor ? 'stamp' : 'species'} size={20} />
           <span style={{ marginTop: 2 }}>{isResort ? ui('nav.resort') : isInstructor ? ui('nav.issue') : ui('nav.species')}</span>
         </button>
-        <button className={`tab-btn ${tab === 'bubu' || tab === 'quiz' ? 'active' : ''}`} onClick={() => setTab('bubu')}>
+        <button className={`tab-btn ${tab === 'bubu' || tab === 'quiz' ? 'active' : ''}`} onClick={() => navigateTab('bubu')}>
           <AppIcon name="bubu" size={22} />
           <span style={{ marginTop: 2 }}>{ui('nav.bubu')}</span>
         </button>

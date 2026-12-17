@@ -1,4 +1,5 @@
 export * from './types';
+export * from './plans';
 export * from './copy';
 export * from './i18n';
 export * from './xp';

@@ -30,7 +30,7 @@ export interface OsmDiveSiteItem {
   website: string | null;
 }
 
-const PHOTO_CACHE_KEY = 'divebook_open_photo_cache_v1';
+const PHOTO_CACHE_KEY = 'divebook_open_photo_cache_v2';
 const memPhotoCache = new Map<string, OpenPhotoResult>();
 
 function loadPhotoCache(): Record<string, OpenPhotoResult> {
@@ -47,7 +47,7 @@ function savePhotoCache(key: string, val: OpenPhotoResult) {
   try {
     const all = loadPhotoCache();
     const keys = Object.keys(all);
-    if (keys.length > 160) {
+    if (keys.length > 360) {
       delete all[keys[0]];
     }
     all[key] = val;
@@ -160,6 +160,35 @@ export async function fetchOpenPhoto(kind: 'species' | 'site', query: string): P
       }
     }
   } catch {}
+
+  // Direct verified species fallback when running without Worker
+  if (kind === 'species') {
+    try {
+      const qLower = query.trim().toLowerCase();
+      const qGenus = qLower.split(/\s+/)[0] ?? '';
+      const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(query)}&per_page=5&is_active=true`);
+      if (res.ok) {
+        const d = (await res.json()) as {
+          results?: Array<{ name?: string; iconic_taxon_name?: string; default_photo?: { medium_url?: string; attribution?: string }; wikipedia_url?: string }>;
+        };
+        const match = (d.results ?? []).find(
+          (item) =>
+            item.default_photo?.medium_url &&
+            item.name &&
+            (item.name.toLowerCase() === qLower || (qGenus.length >= 4 && item.name.toLowerCase().startsWith(`${qGenus} `))),
+        );
+        if (match?.default_photo?.medium_url) {
+          const out: OpenPhotoResult = {
+            photoUrl: match.default_photo.medium_url,
+            attribution: match.default_photo.attribution || 'iNaturalist (CC)',
+            wikipediaUrl: match.wikipedia_url || null,
+          };
+          savePhotoCache(key, out);
+          return out;
+        }
+      }
+    } catch {}
+  }
 
   return { photoUrl: null };
 }

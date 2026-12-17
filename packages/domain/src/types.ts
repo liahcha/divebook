@@ -1,7 +1,18 @@
 export type UserRole = 'diver' | 'instructor' | 'resort';
 export type DiveMode = 'scuba' | 'technical' | 'freedive';
 export type DiverTrack = 'recreational' | 'technical' | 'freedive';
-export type SubscriptionPlan = 'free' | 'plus_monthly' | 'pro_annual';
+export type SubscriptionTier = 'free' | 'openwater' | 'advanced';
+export type BillingCycle = 'monthly' | 'annual';
+export type SubscriptionPlan =
+  | 'free'
+  | 'openwater_monthly'
+  | 'openwater_annual'
+  | 'advanced_monthly'
+  | 'advanced_annual';
+export type TravelBudgetStyle = 'value' | 'balanced' | 'premium';
+export type GenderType = 'female' | 'male' | 'private';
+export type DrinkingStyle = 'none' | 'light' | 'moderate' | 'enjoy';
+export type SmokingStyle = 'non_smoker' | 'vape' | 'smoker';
 export type AppTheme = 'pastel' | 'paper' | 'dark';
 export type Locale = string;
 export type BubuExpression = 'idle' | 'happy' | 'celebrate' | 'sleep' | 'curious' | 'sad';
@@ -107,6 +118,13 @@ export interface DevAccountProfile {
   bio?: string;
   certNumber?: string;
   language?: string;
+  logCount?: number;
+  mbti?: string;
+  budgetStyle?: TravelBudgetStyle;
+  gender?: GenderType;
+  drinking?: DrinkingStyle;
+  smoking?: SmokingStyle;
+  companionRegistered?: boolean;
   role: UserRole;
   preferredMode: DiveMode;
   diverTracks?: DiverTrack[];
@@ -282,6 +300,10 @@ export interface CompanionDiverProfile {
   handle: string;
   ageGroup: string;
   genderLabel: string;
+  mbti?: string;
+  budgetStyle?: TravelBudgetStyle;
+  drinking?: DrinkingStyle;
+  smoking?: SmokingStyle;
   diveTags: DiveMode[];
   agency: string;
   level: string;

@@ -11,7 +11,12 @@ import {
 import { AppIcon } from '../../components/AppIcon';
 import { DestinationPickerModal } from '../../components/DestinationPickerModal';
 import { compressDivePhotoToWebP } from '../../lib/image-compress';
-import { fetchOpenPhoto, type OpenPhotoResult } from '../../lib/open-atlas-api';
+import {
+  fetchOpenPhoto,
+  fetchOsmDiveSitesNearby,
+  type OpenPhotoResult,
+  type OsmDiveSiteItem,
+} from '../../lib/open-atlas-api';
 
 interface WorldScratchMapScreenProps {
   locale: Locale;
@@ -147,6 +152,8 @@ export function WorldScratchMapScreen({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [resortRatings, setResortRatings] = useState<Record<string, { rating: number; count: number }>>({});
   const [sitePhotos, setSitePhotos] = useState<Record<string, OpenPhotoResult>>({});
+  const [nearbyPublicSites, setNearbyPublicSites] = useState<OsmDiveSiteItem[]>([]);
+  const [focusedPublicSite, setFocusedPublicSite] = useState<OsmDiveSiteItem | null>(null);
 
   // Site Topo Map Upload Modal
   const [uploadTopoSite, setUploadTopoSite] = useState<GlobalDiveSite | null>(null);
@@ -273,10 +280,23 @@ export function WorldScratchMapScreen({
     };
   }, [activeRegion.id]);
 
-  // Auto-hydrate site photos
+  // Auto-hydrate site photos + global public dive entry points in background
   useEffect(() => {
     let cancelled = false;
-    async function loadPhotos() {
+    setNearbyPublicSites([]);
+    setFocusedPublicSite(null);
+
+    async function loadPhotosAndSites() {
+      const pubRes = await fetchOsmDiveSitesNearby(activeRegion.lat, activeRegion.lng, 65000);
+      if (!cancelled && pubRes.sites.length > 0) {
+        const curatedNames = new Set(activeRegion.sites.map((s) => s.name.toLowerCase()));
+        setNearbyPublicSites(
+          pubRes.sites
+            .filter((s) => s.name && !curatedNames.has(s.name.toLowerCase()))
+            .slice(0, 12),
+        );
+      }
+
       for (const s of activeRegion.sites.slice(0, 4)) {
         const key = `${activeRegion.id}:${s.slug}`;
         if (sitePhotos[key]?.photoUrl) continue;
@@ -286,7 +306,7 @@ export function WorldScratchMapScreen({
         }
       }
     }
-    void loadPhotos();
+    void loadPhotosAndSites();
     return () => {
       cancelled = true;
     };
@@ -295,6 +315,10 @@ export function WorldScratchMapScreen({
   // Default Google Maps URL focused on active dive site or region
   const googleMapsEmbedUrl = useMemo(() => {
     const lang = locale === 'ko' ? 'ko' : 'en';
+    if (focusedPublicSite) {
+      const q = `${focusedPublicSite.lat},${focusedPublicSite.lng}`;
+      return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=14&hl=${lang}&output=embed`;
+    }
     if (focusedSite) {
       const q = `${focusedSite.lat},${focusedSite.lng}`;
       return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=14&hl=${lang}&output=embed`;
@@ -302,7 +326,7 @@ export function WorldScratchMapScreen({
     const q = `${activeRegion.lat},${activeRegion.lng}`;
     const z = Math.max(activeRegion.defaultZoom, 11);
     return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=${z}&hl=${lang}&output=embed`;
-  }, [activeRegion, focusedSite, locale]);
+  }, [activeRegion, focusedSite, focusedPublicSite, locale]);
 
   async function handlePickTopoFile(file: File | null) {
     if (!file) return;
@@ -423,18 +447,21 @@ export function WorldScratchMapScreen({
 
         {/* Wrapped Entry Site Selector Grid (Zero horizontal scroll!) */}
         <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginTop: 10, marginBottom: 6 }}>
-          입수 포인트 선택 ({activeRegion.sites.length}곳)
+          입수 포인트 선택 ({activeRegion.sites.length + nearbyPublicSites.length}곳)
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {activeRegion.sites.map((s) => {
-            const selected = focusedSite?.slug === s.slug;
+            const selected = !focusedPublicSite && focusedSite?.slug === s.slug;
             const dived = divedSiteSlugs.has(s.slug);
             return (
               <button
                 key={s.slug}
                 type="button"
                 className="pill"
-                onClick={() => setFocusedSiteSlug(s.slug)}
+                onClick={() => {
+                  setFocusedPublicSite(null);
+                  setFocusedSiteSlug(s.slug);
+                }}
                 style={{
                   cursor: 'pointer',
                   minHeight: 34,
@@ -445,6 +472,27 @@ export function WorldScratchMapScreen({
                 }}
               >
                 {dived ? '✓ ' : '• '}{s.name}
+              </button>
+            );
+          })}
+          {nearbyPublicSites.map((ps) => {
+            const selected = focusedPublicSite?.id === ps.id;
+            return (
+              <button
+                key={ps.id}
+                type="button"
+                className="pill"
+                onClick={() => setFocusedPublicSite(ps)}
+                style={{
+                  cursor: 'pointer',
+                  minHeight: 34,
+                  border: '1.5px solid',
+                  borderColor: selected ? '#FFB02E' : '#DCE7EC',
+                  background: selected ? '#FFF3DF' : '#F8FBFC',
+                  color: selected ? '#9B6207' : '#4A6876',
+                }}
+              >
+                • {ps.name}
               </button>
             );
           })}

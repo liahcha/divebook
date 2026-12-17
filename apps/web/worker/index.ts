@@ -222,29 +222,58 @@ export default {
       }
     }
 
-    // 5. Open Photo Resolver (Species / Dive Site) — iNaturalist + Wikimedia/Wikipedia REST API
+    // 5. Strict Accurate Photo Resolver (Species / Dive Site) — zero false matches (e.g. no terrestrial tiger for Upeneus japonicus)
     if (url.pathname === '/api/atlas/photo' && request.method === 'GET') {
       const kind = url.searchParams.get('kind') ?? 'species';
       const q = (url.searchParams.get('q') ?? '').trim();
       if (!q) return json({ photoUrl: null }, 200);
 
+      const MARINE_MAMMAL_GENERA = new Set([
+        'megaptera', 'physeter', 'orcinus', 'balaenoptera', 'globicephala',
+        'delphinapterus', 'eschrichtius', 'tursiops', 'stenella', 'dugong',
+        'trichechus', 'zalophus', 'phoca', 'monodon',
+      ]);
+
       try {
         if (kind === 'species') {
-          const inatUrl = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`;
+          const qLower = q.toLowerCase();
+          const qGenus = qLower.split(/\s+/)[0] ?? '';
+          const allowMammal = MARINE_MAMMAL_GENERA.has(qGenus);
+
+          const isValidSpeciesResult = (r: { name?: string; iconic_taxon_name?: string; default_photo?: { medium_url?: string } }) => {
+            if (!r.default_photo?.medium_url || !r.name) return false;
+            if (r.iconic_taxon_name === 'Mammalia' && !allowMammal) return false;
+            if (['Aves', 'Plantae', 'Fungi', 'Insecta', 'Arachnida', 'Amphibia'].includes(r.iconic_taxon_name ?? '')) return false;
+            const n = r.name.toLowerCase();
+            return n === qLower || (qGenus.length >= 4 && n.startsWith(`${qGenus} `));
+          };
+
+          // 5A. Exact species match on iNaturalist
+          const inatUrl = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=6&is_active=true`;
           const r = await fetch(inatUrl, {
             headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },
           });
           if (r.ok) {
             const d = (await r.json()) as {
-              results?: Array<{ default_photo?: { medium_url?: string; attribution?: string }; wikipedia_url?: string }>;
+              results?: Array<{
+                name?: string;
+                iconic_taxon_name?: string;
+                default_photo?: { medium_url?: string; attribution?: string };
+                wikipedia_url?: string;
+                wikipedia_summary?: string;
+              }>;
             };
-            const top = d.results?.[0];
-            if (top?.default_photo?.medium_url) {
+            const exact = (d.results ?? []).find(
+              (item) => item.name?.toLowerCase() === qLower && isValidSpeciesResult(item),
+            );
+            const match = exact ?? (d.results ?? []).find((item) => isValidSpeciesResult(item));
+            if (match?.default_photo?.medium_url) {
               return json(
                 {
-                  photoUrl: top.default_photo.medium_url,
-                  attribution: top.default_photo.attribution || 'iNaturalist (CC)',
-                  wikipediaUrl: top.wikipedia_url || null,
+                  photoUrl: match.default_photo.medium_url,
+                  attribution: match.default_photo.attribution || 'iNaturalist (CC)',
+                  wikipediaUrl: match.wikipedia_url || null,
+                  summary: match.wikipedia_summary ? match.wikipedia_summary.replace(/<[^>]+>/g, '') : '',
                   source: 'iNaturalist',
                 },
                 200,
@@ -252,9 +281,68 @@ export default {
               );
             }
           }
+
+          // 5B. Exact scientific title lookup on Wikipedia (NEVER fuzzy search for species!)
+          const exactWikiUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(q)}&redirects=1&prop=pageimages|extracts&exintro=1&explaintext=1&exsentences=3&pithumbsize=640&format=json&origin=*`;
+          const ewr = await fetch(exactWikiUrl, {
+            headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },
+          });
+          if (ewr.ok) {
+            const wd = (await ewr.json()) as {
+              query?: {
+                pages?: Record<string, { missing?: string; title?: string; thumbnail?: { source?: string }; extract?: string }>;
+              };
+            };
+            const page = Object.values(wd.query?.pages ?? {}).find((p) => !('missing' in p) && p.thumbnail?.source);
+            if (page?.thumbnail?.source) {
+              return json(
+                {
+                  photoUrl: page.thumbnail.source,
+                  attribution: `Wikimedia Commons (${page.title ?? q})`,
+                  summary: page.extract ?? '',
+                  source: 'Wikimedia Commons',
+                },
+                200,
+                86400,
+              );
+            }
+          }
+
+          // 5C. Same-Genus marine species photo fallback on iNaturalist (guarantees biologically related marine photo!)
+          if (qGenus.length >= 4) {
+            const genusUrl = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(qGenus)}&rank=species&per_page=8&is_active=true&order_by=observations_count`;
+            const gr = await fetch(genusUrl, {
+              headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },
+            });
+            if (gr.ok) {
+              const gd = (await gr.json()) as {
+                results?: Array<{
+                  name?: string;
+                  iconic_taxon_name?: string;
+                  default_photo?: { medium_url?: string; attribution?: string };
+                  wikipedia_url?: string;
+                }>;
+              };
+              const genusMatch = (gd.results ?? []).find((item) => isValidSpeciesResult(item));
+              if (genusMatch?.default_photo?.medium_url) {
+                return json(
+                  {
+                    photoUrl: genusMatch.default_photo.medium_url,
+                    attribution: genusMatch.default_photo.attribution || 'iNaturalist (CC)',
+                    wikipediaUrl: genusMatch.wikipedia_url || null,
+                    source: 'iNaturalist',
+                  },
+                  200,
+                  86400,
+                );
+              }
+            }
+          }
+
+          return json({ photoUrl: null }, 200, 3600);
         }
 
-        // Wikimedia / Wikipedia search with pageimages thumbnail (CC BY-SA)
+        // For dive sites: Wikimedia / Wikipedia search with pageimages thumbnail (CC BY-SA)
         const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=3&prop=pageimages|extracts&exintro=1&explaintext=1&exsentences=2&pithumbsize=640&format=json&origin=*`;
         const wr = await fetch(wikiUrl, {
           headers: { 'user-agent': 'DiveBook-BubuPaperDive/1.0' },

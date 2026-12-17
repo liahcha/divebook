@@ -1,7 +1,9 @@
 import Dexie, { type Table } from 'dexie';
 import { collection, doc, getDocs, orderBy, query, setDoc } from 'firebase/firestore';
 import {
+  DEV_DIVER_ADV_ID,
   DEV_DIVER_ID,
+  DEV_DIVER_OW_ID,
   DEV_INSTRUCTOR_ID,
   generateDevDiverDives,
   generateDevInstructorRequests,
@@ -40,12 +42,13 @@ class DiveBookLocalDB extends Dexie {
 
 export const localDb = new DiveBookLocalDB();
 
-export async function ensureDevSeedLoaded(): Promise<void> {
+export async function ensureDevSeedLoaded(activeOwnerId?: string): Promise<void> {
   const diverCount = await localDb.dives.where('ownerId').equals(DEV_DIVER_ID).count();
-  if (diverCount < 150) {
-    const devDives = generateDevDiverDives();
-    const devStamps = generateDevStamps(devDives);
-    const instSampleDives = devDives.slice(0, 12).map((d, idx) => ({
+  const baseDives = diverCount < 150 ? generateDevDiverDives() : null;
+
+  if (baseDives) {
+    const devStamps = generateDevStamps(baseDives);
+    const instSampleDives = baseDives.slice(0, 12).map((d, idx) => ({
       ...d,
       id: `inst-d${idx + 1}`,
       ownerId: DEV_INSTRUCTOR_ID,
@@ -54,13 +57,38 @@ export async function ensureDevSeedLoaded(): Promise<void> {
     }));
 
     await localDb.transaction('rw', [localDb.dives, localDb.stamps, localDb.stampRequests], async () => {
-      await localDb.dives.bulkPut([...devDives, ...instSampleDives]);
+      await localDb.dives.bulkPut([...baseDives, ...instSampleDives]);
       await localDb.stamps.bulkPut(devStamps);
       const reqCount = await localDb.stampRequests.count();
       if (reqCount === 0) {
         await localDb.stampRequests.bulkPut(generateDevInstructorRequests());
       }
     });
+  }
+
+  // Also lazily clone 150 dives + stamps for Open Water / Advanced plan dev test accounts
+  if (activeOwnerId === DEV_DIVER_OW_ID || activeOwnerId === DEV_DIVER_ADV_ID) {
+    const existing = await localDb.dives.where('ownerId').equals(activeOwnerId).count();
+    if (existing < 150) {
+      const prefix = activeOwnerId === DEV_DIVER_OW_ID ? 'ow' : 'adv';
+      const src = baseDives ?? generateDevDiverDives();
+      const clonedDives = src.map((d) => ({
+        ...d,
+        id: `${prefix}-${d.id}`,
+        ownerId: activeOwnerId,
+        offlineClientId: `${prefix}-${d.offlineClientId}`,
+      }));
+      const clonedStamps = generateDevStamps(src).map((s) => ({
+        ...s,
+        id: `${prefix}-${s.id}`,
+        ownerId: activeOwnerId,
+        diveId: `${prefix}-${s.diveId}`,
+      }));
+      await localDb.transaction('rw', [localDb.dives, localDb.stamps], async () => {
+        await localDb.dives.bulkPut(clonedDives);
+        await localDb.stamps.bulkPut(clonedStamps);
+      });
+    }
   }
 }
 

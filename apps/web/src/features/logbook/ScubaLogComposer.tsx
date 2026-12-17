@@ -6,6 +6,7 @@ import {
   computeSacRateLMin,
   DEV_BUDDY_FRIENDS,
   findRegionForSiteOrName,
+  getPlanEntitlements,
   translateUi,
   WORLD_DIVE_REGIONS,
   type BuddyTag,
@@ -16,6 +17,7 @@ import {
   type EqualizationType,
   type FreediveDiscipline,
   type GasMixType,
+  type SubscriptionPlan,
   type TechConfigType,
   type UserDiveSettings,
   type WaterType,
@@ -30,6 +32,7 @@ import { compressDivePhotoToWebP } from '../../lib/image-compress';
 interface ScubaLogComposerProps {
   mode: DiveMode;
   locale: string;
+  subscriptionPlan?: SubscriptionPlan;
   settings: UserDiveSettings;
   existingDives: DiveRecord[];
   initialTourId?: string;
@@ -90,6 +93,7 @@ function OptBadge() {
 export function ScubaLogComposer({
   mode,
   locale,
+  subscriptionPlan = 'free',
   settings,
   existingDives,
   initialTourId,
@@ -107,6 +111,7 @@ export function ScubaLogComposer({
 }: ScubaLogComposerProps) {
   const [startedAt] = useState(() => Date.now());
   const ui = (k: string) => translateUi(locale, k);
+  const entitlements = useMemo(() => getPlanEntitlements(subscriptionPlan), [subscriptionPlan]);
   const [activeMode, setActiveMode] = useState<DiveMode>(mode);
 
   const tourOptions = useMemo(() => {
@@ -745,8 +750,15 @@ export function ScubaLogComposer({
         <div className="card" style={{ borderColor: '#2A4A72', background: '#F4F8FC' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <strong style={{ fontSize: 14, color: '#2A4A72' }}>테크니컬 다이빙 전용 데이터</strong>
-            <span className="pill" style={{ background: '#2A4A72', color: '#fff' }}>TDI · GUE · XR</span>
+            <span className="pill" style={{ background: entitlements.canUseTechnicalDecoLog ? '#2A4A72' : '#7B4FD6', color: '#fff' }}>
+              {entitlements.canUseTechnicalDecoLog ? 'TDI · GUE · XR' : '어드밴스드 플랜 전용'}
+            </span>
           </div>
+          {!entitlements.canUseTechnicalDecoLog && (
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#5B35AD', background: '#F2ECFE', borderRadius: 10, padding: '8px 10px', marginBottom: 8 }}>
+              트라이믹스 · CCR · 감압(TTS/GF) 기록은 어드밴스드(고급) 플랜에서 정식 제공됩니다.
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 800, color: '#2A4A72', marginBottom: 3 }}>장비 구성</div>

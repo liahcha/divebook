@@ -5,8 +5,12 @@ import {
   type CompanionDiverProfile,
   type DevAccountProfile,
   type DiveMode,
+  type DrinkingStyle,
+  type GenderType,
+  type SmokingStyle,
   type TogetherCategory,
   type TogetherPost,
+  type TravelBudgetStyle,
 } from '@divebook/domain';
 import { AppIcon } from '../../components/AppIcon';
 import { DestinationPickerModal, type DestinationOption } from '../../components/DestinationPickerModal';
@@ -14,12 +18,38 @@ import { DestinationPickerModal, type DestinationOption } from '../../components
 interface Props {
   profile: DevAccountProfile;
   locale: string;
+  diveCount: number;
+  onUpdateProfile: (next: DevAccountProfile) => void;
   onNotify: (msg: string) => void;
   onRewardXp?: (amount: number, reason: string) => void;
 }
 
-const POSTS_STORAGE_KEY = 'divebook_together_posts_v2';
-const PROFILES_STORAGE_KEY = 'divebook_companion_profiles_v1';
+const POSTS_STORAGE_KEY = 'divebook_together_posts_v3';
+const PROFILES_STORAGE_KEY = 'divebook_companion_profiles_v2';
+
+const MBTI_LIST = ['ENFP', 'INFP', 'ENFJ', 'INFJ', 'ENTP', 'INTP', 'ENTJ', 'INTJ', 'ESFP', 'ISFP', 'ESTP', 'ISTP', 'ESFJ', 'ISFJ', 'ESTJ', 'ISTJ'];
+
+const BUDGET_LABEL: Record<TravelBudgetStyle, string> = {
+  value: '가성비 알뜰형',
+  balanced: '적당히 균형형',
+  premium: '여유·프리미엄형',
+};
+const GENDER_LABEL: Record<GenderType, string> = {
+  female: '여성',
+  male: '남성',
+  private: '비공개',
+};
+const DRINKING_LABEL: Record<DrinkingStyle, string> = {
+  none: '안 마심',
+  light: '가볍게 1~2잔',
+  moderate: '적당히 즐김',
+  enjoy: '애주가',
+};
+const SMOKING_LABEL: Record<SmokingStyle, string> = {
+  non_smoker: '비흡연',
+  vape: '전자담배',
+  smoker: '흡연',
+};
 
 function loadPosts(): TogetherPost[] {
   try {
@@ -49,13 +79,13 @@ const TAG_META: Record<DiveMode, { ko: string; en: string; bg: string; fg: strin
   technical: { ko: '테크니컬', en: 'Technical', bg: '#FFF3DF', fg: '#B86E08', border: '#F5CE8B' },
 };
 
-const CAT_META: Record<TogetherCategory, { ko: string; en: string; icon: 'users' | 'bolt' | 'chat' }> = {
-  companion: { ko: '동행 매칭', en: 'Companions', icon: 'users' },
-  lightning: { ko: '번개 모임', en: 'Meetups', icon: 'bolt' },
+const CAT_META: Record<TogetherCategory, { ko: string; en: string; icon: 'users' | 'trips' | 'chat' }> = {
+  companion: { ko: '함께가요', en: 'Buddies', icon: 'users' },
+  lightning: { ko: '투어모집', en: 'Tour Crew', icon: 'trips' },
   board: { ko: '게시판', en: 'Board', icon: 'chat' },
 };
 
-export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp }: Props) {
+export function TogetherCommunityScreen({ profile, locale, diveCount, onUpdateProfile, onNotify, onRewardXp }: Props) {
   const isKo = locale === 'ko';
   const [posts, setPosts] = useState<TogetherPost[]>(() => loadPosts());
   const [companions, setCompanions] = useState<CompanionDiverProfile[]>(() => loadCompanionProfiles());
@@ -65,25 +95,34 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
   const [regionPickerMode, setRegionPickerMode] = useState<'filter' | 'compose' | null>(null);
   const [search, setSearch] = useState('');
 
-  // Companion profile detail modal
-  const [activeDiver, setActiveDiver] = useState<CompanionDiverProfile | null>(null);
+  // Mutual Registration Gate: only users who registered their own profile can open other divers' detail profiles
+  const isProfileRegistered = Boolean(profile.companionRegistered);
 
-  // Comments & composer
+  const [activeDiver, setActiveDiver] = useState<CompanionDiverProfile | null>(null);
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [showCompose, setShowCompose] = useState(false);
 
-  // Composer form
-  const [formCategory, setFormCategory] = useState<TogetherCategory>('lightning');
+  // Composer form (Companion Profile / Tour Recruitment / Board)
+  const [formCategory, setFormCategory] = useState<TogetherCategory>('companion');
   const [formTags, setFormTags] = useState<DiveMode[]>(['scuba']);
   const [formTitle, setFormTitle] = useState('');
   const [formRegionOpt, setFormRegionOpt] = useState<DestinationOption | null>(null);
   const [formLocationDetail, setFormLocationDetail] = useState('');
-  const [formDateRange, setFormDateRange] = useState('');
+  const [formWhenType, setFormWhenType] = useState<'dates' | 'month' | 'period'>('dates');
+  const [formDateRange, setFormDateRange] = useState('2027.02.14 ~ 02.18');
   const [formMaxMembers, setFormMaxMembers] = useState(4);
   const [formLevelReq, setFormLevelReq] = useState('');
   const [formStyleTags, setFormStyleTags] = useState('여유 펀다이빙, 수중사진');
   const [formBody, setFormBody] = useState('');
+
+  // My Companion Profile extra attributes (synced with user profile!)
+  const [myLogCount, setMyLogCount] = useState<number>(profile.logCount ?? diveCount);
+  const [myMbti, setMyMbti] = useState<string>(profile.mbti ?? 'ENFP');
+  const [myBudget, setMyBudget] = useState<TravelBudgetStyle>(profile.budgetStyle ?? 'balanced');
+  const [myGender, setMyGender] = useState<GenderType>(profile.gender ?? 'female');
+  const [myDrinking, setMyDrinking] = useState<DrinkingStyle>(profile.drinking ?? 'light');
+  const [mySmoking, setMySmoking] = useState<SmokingStyle>(profile.smoking ?? 'non_smoker');
 
   const updatePosts = (next: TogetherPost[]) => {
     setPosts(next);
@@ -99,6 +138,16 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
     } catch {}
   };
 
+  const openDiverProfileWithGate = (diver: CompanionDiverProfile) => {
+    if (!isProfileRegistered) {
+      onNotify('내 프로필을 먼저 등록하면 다른 다이버의 상세 프로필을 볼 수 있어요!');
+      setFormCategory('companion');
+      setShowCompose(true);
+      return;
+    }
+    setActiveDiver(diver);
+  };
+
   const filteredCompanions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return companions.filter((c) => {
@@ -111,6 +160,7 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
         c.name.toLowerCase().includes(q) ||
         c.targetDestination.toLowerCase().includes(q) ||
         c.bio.toLowerCase().includes(q) ||
+        (c.mbti ?? '').toLowerCase().includes(q) ||
         c.styleTags.some((t) => t.toLowerCase().includes(q))
       );
     });
@@ -132,7 +182,7 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
       return (
         p.title.toLowerCase().includes(q) ||
         p.body.toLowerCase().includes(q) ||
-        p.location.toLowerCase().includes(q) ||
+        p.location.includes(q) ||
         p.authorName.toLowerCase().includes(q)
       );
     });
@@ -148,16 +198,16 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
   );
 
   const toggleMatchDiver = (diver: CompanionDiverProfile) => {
+    if (!isProfileRegistered) {
+      openDiverProfileWithGate(diver);
+      return;
+    }
     const matching = !diver.matchedByMe;
     const next = companions.map((c) => (c.id === diver.id ? { ...c, matchedByMe: matching } : c));
     updateCompanions(next);
     if (activeDiver?.id === diver.id) setActiveDiver({ ...diver, matchedByMe: matching });
-    onNotify(
-      matching
-        ? `${diver.name}님께 동행 제안을 보냈어요! 수락 시 채팅이 열립니다.`
-        : `${diver.name}님 동행 제안을 취소했어요.`,
-    );
-    if (matching && onRewardXp) onRewardXp(10, '동행 제안 보내기');
+    onNotify(matching ? `${diver.name}님께 함께가요 제안을 보냈어요!` : `${diver.name}님 제안을 취소했어요.`);
+    if (matching && onRewardXp) onRewardXp(10, '함께가요 동행 제안');
   };
 
   const toggleJoin = (postId: string) => {
@@ -167,17 +217,18 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
     const max = target.maxMembers ?? 4;
     const curr = target.currentMembers ?? 1;
     if (joining && curr >= max) {
-      onNotify(isKo ? '모집 정원이 마감되었어요.' : 'Group is full.');
+      onNotify('모집 정원이 마감되었어요.');
       return;
     }
-    const next = posts.map((p) =>
-      p.id === postId
-        ? { ...p, joinedByMe: joining, currentMembers: joining ? Math.min(max, curr + 1) : Math.max(1, curr - 1) }
-        : p,
+    updatePosts(
+      posts.map((p) =>
+        p.id === postId
+          ? { ...p, joinedByMe: joining, currentMembers: joining ? Math.min(max, curr + 1) : Math.max(1, curr - 1) }
+          : p,
+      ),
     );
-    updatePosts(next);
-    onNotify(joining ? `'${target.location}' 번개 참여 신청 완료!` : '참여 신청을 취소했어요.');
-    if (joining && onRewardXp) onRewardXp(10, '번개 모임 참여');
+    onNotify(joining ? `'${target.location}' 투어모집 참여 신청 완료!` : '참여 신청을 취소했어요.');
+    if (joining && onRewardXp) onRewardXp(10, '투어모집 참여');
   };
 
   const toggleLike = (postId: string) => {
@@ -223,23 +274,40 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
   const handleSubmitCompose = () => {
     if (formCategory === 'companion') {
       if (!formBody.trim()) {
-        onNotify('나를 소개하는 한 마디와 희망 스타일을 입력해 주세요.');
+        onNotify('간단한 자기소개를 입력해 주세요.');
         return;
       }
       const destLabel = formRegionOpt
         ? `${formRegionOpt.countryKo} · ${formRegionOpt.nameKo}`
         : formLocationDetail.trim() || '제주 서귀포';
+
+      // Save extended profile attributes to user account & unlock mutual profile viewing!
+      onUpdateProfile({
+        ...profile,
+        logCount: myLogCount,
+        mbti: myMbti,
+        budgetStyle: myBudget,
+        gender: myGender,
+        drinking: myDrinking,
+        smoking: mySmoking,
+        companionRegistered: true,
+      });
+
       const newProfile: CompanionDiverProfile = {
-        id: `cp-${Date.now()}`,
+        id: `cp-me-${profile.id}`,
         name: profile.displayName,
         handle: profile.handle,
-        ageGroup: '다이버',
-        genderLabel: '오픈 프로필',
+        ageGroup: '인증 다이버',
+        genderLabel: GENDER_LABEL[myGender],
+        mbti: myMbti,
+        budgetStyle: myBudget,
+        drinking: myDrinking,
+        smoking: mySmoking,
         diveTags: formTags,
         agency: profile.agency,
         level: profile.level,
-        logCount: 150,
-        targetRegionId: formRegionOpt?.id ?? 'jeju-seogwipo',
+        logCount: myLogCount,
+        targetRegionId: formRegionOpt?.id ?? 'jeju',
         targetDestination: destLabel,
         targetCountry: formRegionOpt?.countryKo ?? '대한민국',
         dateRange: formDateRange.trim() || '일정 협의',
@@ -251,24 +319,37 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
         bio: formBody.trim(),
         visitedPlaces: ['제주 서귀포', '누사 페니다', '보홀'],
         avatarGradient: 'linear-gradient(135deg, #14C7AB, #0D9E88)',
-        recentMood: '새 동행 프로필 등록 완료!',
+        recentMood: '함께 다이빙 갈 버디 찾고 있어요!',
       };
-      updateCompanions([newProfile, ...companions]);
+      const withoutPrevMe = companions.filter((c) => c.id !== newProfile.id);
+      updateCompanions([newProfile, ...withoutPrevMe]);
       setCategory('companion');
       setShowCompose(false);
-      setFormBody('');
-      onNotify('내 동행 프로필이 등록되었어요!');
-      if (onRewardXp) onRewardXp(15, '동행 프로필 등록');
+      onNotify('내 프로필이 등록되었어요! 이제 모든 다이버의 상세 프로필을 볼 수 있어요.');
+      if (onRewardXp) onRewardXp(20, '함께가요 프로필 등록');
       return;
+    }
+
+    if (formCategory === 'lightning') {
+      if (!formRegionOpt) {
+        onNotify('어디(국가/지역)를 먼저 선택해 주세요.');
+        setRegionPickerMode('compose');
+        return;
+      }
+      if (!formDateRange.trim()) {
+        onNotify('언제(날짜/월/기간)를 입력해 주세요.');
+        return;
+      }
     }
 
     if (!formTitle.trim() || !formBody.trim()) {
       onNotify('제목과 내용을 입력해 주세요.');
       return;
     }
+
     const loc = formRegionOpt
       ? formLocationDetail.trim()
-        ? `${formRegionOpt.nameKo} · ${formLocationDetail.trim()}`
+        ? `${formRegionOpt.countryKo} · ${formRegionOpt.nameKo} (${formLocationDetail.trim()})`
         : `${formRegionOpt.countryKo} · ${formRegionOpt.nameKo}`
       : formLocationDetail.trim() || '장소 협의';
 
@@ -281,7 +362,7 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
       location: loc,
       regionId: formRegionOpt?.id,
       country: formRegionOpt?.countryKo,
-      dateRange: formCategory === 'lightning' ? formDateRange.trim() || '일정 협의' : undefined,
+      dateRange: formCategory === 'lightning' ? formDateRange.trim() : undefined,
       maxMembers: formCategory === 'lightning' ? formMaxMembers : undefined,
       currentMembers: formCategory === 'lightning' ? 1 : undefined,
       joinedByMe: formCategory === 'lightning',
@@ -298,16 +379,15 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
     setShowCompose(false);
     setFormTitle('');
     setFormLocationDetail('');
-    setFormDateRange('');
     setFormLevelReq('');
     setFormBody('');
-    onNotify('새 글이 등록되었어요!');
-    if (onRewardXp) onRewardXp(15, '함께가요 글 작성');
+    onNotify(formCategory === 'lightning' ? '투어모집 글이 등록되었어요!' : '게시글이 등록되었어요!');
+    if (onRewardXp) onRewardXp(15, formCategory === 'lightning' ? '투어모집 작성' : '게시판 작성');
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-      {/* Hero Header + 3 Distinct Community Tabs */}
+      {/* Hero Header + 3 Tabs: 함께가요 · 투어모집 · 게시판 */}
       <div
         className="card"
         style={{
@@ -321,14 +401,14 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
         <div className="row" style={{ alignItems: 'center', gap: 10 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: '-0.3px' }}>
-              {isKo ? '함께가요' : 'Dive Together'}
+              {isKo ? '함께가요 · 투어모집' : 'Dive Together'}
             </div>
             <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>
               {category === 'companion'
-                ? '프로필로 성향 맞는 다이빙 버디를 찾아보세요'
+                ? '내 프로필을 등록하고 성향 맞는 다이빙 버디를 만나보세요'
                 : category === 'lightning'
-                  ? '원하는 다이빙 지역을 골라 번개 모임에 바로 참여해요'
-                  : '바다 후기 · 장비 팁 · 질문을 자유롭게 나눠요'}
+                  ? '언제 · 어디로 떠날지 정해 함께할 투어 멤버를 모집해요'
+                  : '바다 후기 · 장비 리뷰 · 다이빙 노하우를 나눠요'}
             </div>
           </div>
           <button
@@ -341,7 +421,7 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
               setShowCompose(true);
             }}
           >
-            + {category === 'companion' ? '내 프로필' : '글쓰기'}
+            + {category === 'companion' ? (isProfileRegistered ? '프로필 수정' : '프로필 등록') : category === 'lightning' ? '투어 모집' : '글쓰기'}
           </button>
         </div>
 
@@ -379,7 +459,42 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
         </div>
       </div>
 
-      {/* Filter Bar: MyRealTrip-Style Region Selector (Zero horizontal scroll!) + Mode Filter */}
+      {/* Mutual Profile Gate Notice Banner (when user hasn't registered companion profile yet) */}
+      {category === 'companion' && !isProfileRegistered && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 0,
+            background: '#FFF8EB',
+            borderColor: '#FFB02E',
+            padding: '12px 13px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#9B6207' }}>내 프로필 등록 후 상세 열람 가능</div>
+            <div style={{ fontSize: 11.5, color: '#7A5413', marginTop: 2, lineHeight: 1.4 }}>
+              로그 수 · MBTI · 여행 지출 · 주량/흡연 등 내 프로필을 등록하면 다른 다이버의 상세 프로필이 모두 열립니다.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-3d btn-amber"
+            style={{ width: 'auto', minHeight: 38, padding: '7px 12px', fontSize: 12, flexShrink: 0 }}
+            onClick={() => {
+              setFormCategory('companion');
+              setShowCompose(true);
+            }}
+          >
+            프로필 등록
+          </button>
+        </div>
+      )}
+
+      {/* Filter Bar: MyRealTrip-Style Region Selector + Mode Filter */}
       <div className="card" style={{ marginBottom: 0, padding: '11px 12px' }}>
         {category !== 'board' && (
           <button
@@ -404,34 +519,22 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
               <AppIcon name="pin" size={16} color="#0D9E88" />
               <div style={{ textAlign: 'left' }}>
                 <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)', lineHeight: '12px' }}>
-                  다이빙 지역 선택
+                  어디로 가시나요? (국가 · 지역)
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--c-text)', lineHeight: '18px' }}>
                   {selectedRegion ? `${selectedRegion.countryKo} · ${selectedRegion.nameKo}` : '전체 다이빙 지역'}
                 </div>
               </div>
             </div>
-            <span
-              style={{
-                fontSize: 11.5,
-                fontWeight: 800,
-                color: '#0D9E88',
-                background: '#FFFFFF',
-                padding: '4px 10px',
-                borderRadius: 99,
-                border: '1px solid #C5ECE5',
-              }}
-            >
-              지역 고르기 ▾
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0D9E88', background: '#FFFFFF', padding: '4px 10px', borderRadius: 99, border: '1px solid #C5ECE5' }}>
+              지역 선택 ▾
             </span>
           </button>
         )}
 
-        {/* 4-column Mode Filter (zero horizontal scroll) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5, marginBottom: 8 }}>
           {(['all', 'scuba', 'freedive', 'technical'] as const).map((m) => {
             const active = modeFilter === m;
-            const label = m === 'all' ? '전체' : TAG_META[m].ko;
             return (
               <button
                 key={m}
@@ -451,7 +554,7 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                   color: active ? (m === 'all' ? 'var(--c-primary-deep)' : TAG_META[m].fg) : 'var(--c-text-sub)',
                 }}
               >
-                {label}
+                {m === 'all' ? '전체' : TAG_META[m].ko}
               </button>
             );
           })}
@@ -462,210 +565,150 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
           style={{ padding: '8px 12px', fontSize: 13 }}
           placeholder={
             category === 'companion'
-              ? '다이버 이름, 스타일(수중사진, 딥), 여행지 검색…'
-              : `${CAT_META[category].ko} 검색 (예: K-26, 보홀, 제주, 장비…)`
+              ? 'MBTI, 다이빙 스타일, 여행지 검색…'
+              : `${CAT_META[category].ko} 검색 (예: 2월, 보홀, 제주, K-26…)`
           }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
 
-      {/* ======================================================= */}
-      {/* TAB 1: 동행 매칭 — 사람(다이버)별 프로필 카드 & 상세 보기 */}
-      {/* ======================================================= */}
+      {/* TAB 1: 함께가요 (사람별 다이버 프로필 — 내 프로필 등록자만 상세 열람!) */}
       {category === 'companion' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {filteredCompanions.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '26px 14px' }}>
-              <div style={{ fontSize: 14, fontWeight: 800 }}>선택한 조건에 맞는 동행 다이버가 아직 없어요.</div>
-              <button
-                type="button"
-                className="btn-3d btn-white"
-                style={{ marginTop: 10, width: 'auto', padding: '8px 14px', minHeight: 38 }}
-                onClick={() => {
-                  setSelectedRegion(null);
-                  setModeFilter('all');
-                  setSearch('');
-                }}
-              >
-                필터 초기화
-              </button>
-            </div>
-          ) : (
-            filteredCompanions.map((diver) => (
-              <div
-                key={diver.id}
-                className="card"
-                onClick={() => setActiveDiver(diver)}
-                style={{
-                  marginBottom: 0,
-                  padding: '14px 15px',
-                  cursor: 'pointer',
-                  borderColor: diver.matchedByMe ? '#14C7AB' : 'var(--c-border)',
-                }}
-              >
-                {/* Profile Header */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                  <div
-                    style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: 18,
-                      background: diver.avatarGradient,
-                      color: '#fff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 20,
-                      fontWeight: 900,
-                      flexShrink: 0,
-                      boxShadow: '0 4px 10px rgba(23,50,61,0.14)',
-                    }}
-                  >
-                    {diver.name.slice(0, 1)}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 15.5, color: 'var(--c-text)' }}>{diver.name}</strong>
-                      <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--c-text-sub)' }}>
-                        {diver.ageGroup} · {diver.genderLabel}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0D9E88', marginTop: 2 }}>
-                      {diver.agency} {diver.level} · {diver.logCount}로그
-                    </div>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5 }}>
-                      {diver.diveTags.map((tg) => (
-                        <span
-                          key={tg}
-                          style={{
-                            fontSize: 10.5,
-                            fontWeight: 800,
-                            padding: '2px 7px',
-                            borderRadius: 99,
-                            background: TAG_META[tg].bg,
-                            color: TAG_META[tg].fg,
-                          }}
-                        >
-                          #{TAG_META[tg].ko}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Target Trip Highlight */}
+          {filteredCompanions.map((diver) => (
+            <div
+              key={diver.id}
+              className="card"
+              onClick={() => openDiverProfileWithGate(diver)}
+              style={{ marginBottom: 0, padding: '14px 15px', cursor: 'pointer', borderColor: diver.matchedByMe ? '#14C7AB' : 'var(--c-border)' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
                 <div
                   style={{
-                    marginTop: 10,
-                    padding: '9px 11px',
-                    borderRadius: 12,
-                    background: '#F4FAFC',
-                    border: '1px solid var(--c-border)',
+                    width: 52,
+                    height: 52,
+                    borderRadius: 18,
+                    background: diver.avatarGradient,
+                    color: '#fff',
                     display: 'flex',
-                    justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: 8,
+                    justifyContent: 'center',
+                    fontSize: 20,
+                    fontWeight: 900,
+                    flexShrink: 0,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 900, color: 'var(--c-text)' }}>
-                    <AppIcon name="pin" size={14} color="#0D9E88" />
-                    <span>{diver.targetDestination}</span>
-                  </div>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0D9E88', whiteSpace: 'nowrap' }}>
-                    {diver.dateRange}
-                  </span>
+                  {diver.name.slice(0, 1)}
                 </div>
-
-                {/* Bio */}
-                <p style={{ margin: '9px 0 8px', fontSize: 12.5, lineHeight: 1.5, color: '#34505B' }}>{diver.bio}</p>
-
-                {/* Style Tags */}
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 10 }}>
-                  {diver.styleTags.map((st) => (
-                    <span
-                      key={st}
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        padding: '3px 8px',
-                        borderRadius: 8,
-                        background: '#F0F6F8',
-                        color: '#476572',
-                      }}
-                    >
-                      {st}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 15.5 }}>{diver.name}</strong>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--c-text-sub)' }}>
+                      {diver.genderLabel} · {diver.logCount}로그
                     </span>
-                  ))}
-                </div>
-
-                {/* Actions */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 7 }}>
-                  <button
-                    type="button"
-                    className="btn-3d btn-white"
-                    style={{ minHeight: 38, fontSize: 12.5 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveDiver(diver);
-                    }}
-                  >
-                    프로필 상세 보기
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn-3d ${diver.matchedByMe ? 'btn-amber' : 'btn-mint'}`}
-                    style={{ minHeight: 38, fontSize: 12.5 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleMatchDiver(diver);
-                    }}
-                  >
-                    {diver.matchedByMe ? '동행 제안 보냄 ✓' : '동행 제안하기'}
-                  </button>
+                    {diver.mbti && (
+                      <span style={{ fontSize: 10.5, fontWeight: 900, padding: '1px 7px', borderRadius: 99, background: '#F2ECFE', color: '#6339C4' }}>
+                        {diver.mbti}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0D9E88', marginTop: 2 }}>
+                    {diver.agency} {diver.level}
+                  </div>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5 }}>
+                    {diver.diveTags.map((tg) => (
+                      <span key={tg} style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 7px', borderRadius: 99, background: TAG_META[tg].bg, color: TAG_META[tg].fg }}>
+                        #{TAG_META[tg].ko}
+                      </span>
+                    ))}
+                    {diver.budgetStyle && (
+                      <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 7px', borderRadius: 99, background: '#FFF8EB', color: '#9B6207' }}>
+                        {BUDGET_LABEL[diver.budgetStyle]}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-            ))
-          )}
+
+              <div style={{ marginTop: 10, padding: '9px 11px', borderRadius: 12, background: '#F4FAFC', border: '1px solid var(--c-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 900 }}>
+                  <AppIcon name="pin" size={14} color="#0D9E88" />
+                  <span>{diver.targetDestination}</span>
+                </div>
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0D9E88', whiteSpace: 'nowrap' }}>{diver.dateRange}</span>
+              </div>
+
+              {/* Bio preview (blurred/locked until user registers own profile) */}
+              {isProfileRegistered ? (
+                <p style={{ margin: '9px 0 8px', fontSize: 12.5, lineHeight: 1.5, color: '#34505B' }}>{diver.bio}</p>
+              ) : (
+                <div
+                  style={{
+                    margin: '9px 0 8px',
+                    padding: '9px 11px',
+                    borderRadius: 11,
+                    background: '#F5F8FA',
+                    border: '1px dashed #C7DAE2',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#5D7A87',
+                    textAlign: 'center',
+                  }}
+                >
+                  🔒 내 프로필을 등록하면 자기소개 · 주량/흡연 · 상세 성향을 볼 수 있어요
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 7 }}>
+                <button
+                  type="button"
+                  className="btn-3d btn-white"
+                  style={{ minHeight: 38, fontSize: 12.5 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDiverProfileWithGate(diver);
+                  }}
+                >
+                  {isProfileRegistered ? '프로필 상세 보기' : '프로필 등록 후 열람'}
+                </button>
+                <button
+                  type="button"
+                  className={`btn-3d ${diver.matchedByMe ? 'btn-amber' : 'btn-mint'}`}
+                  style={{ minHeight: 38, fontSize: 12.5 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleMatchDiver(diver);
+                  }}
+                >
+                  {diver.matchedByMe ? '함께가요 제안함 ✓' : '함께가요 제안'}
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* ======================================================= */}
-      {/* TAB 2 & 3: 번개 모임 (지역 필터) & 게시판                */}
-      {/* ======================================================= */}
+      {/* TAB 2 & 3: 투어모집 (언제·어디 같이 가요!) & 게시판 */}
       {category !== 'companion' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {filteredPosts.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: '26px 14px' }}>
               <div style={{ fontSize: 14, fontWeight: 800 }}>
-                {selectedRegion
-                  ? `'${selectedRegion.nameKo}' 지역에 진행 중인 번개가 아직 없어요.`
-                  : '조건에 맞는 글이 아직 없어요.'}
+                {selectedRegion ? `'${selectedRegion.nameKo}' 지역에 등록된 투어모집이 아직 없어요.` : '조건에 맞는 글이 아직 없어요.'}
               </div>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10 }}>
-                {selectedRegion && (
-                  <button
-                    type="button"
-                    className="btn-3d btn-white"
-                    style={{ width: 'auto', minHeight: 38, padding: '7px 12px', fontSize: 12.5 }}
-                    onClick={() => setSelectedRegion(null)}
-                  >
-                    전체 지역 보기
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-3d btn-mint"
-                  style={{ width: 'auto', minHeight: 38, padding: '7px 14px', fontSize: 12.5 }}
-                  onClick={() => {
-                    setFormCategory(category);
-                    setFormRegionOpt(selectedRegion);
-                    setShowCompose(true);
-                  }}
-                >
-                  + 이 지역 번개 열기
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-3d btn-mint"
+                style={{ marginTop: 10, width: 'auto', minHeight: 38, padding: '7px 14px', fontSize: 12.5 }}
+                onClick={() => {
+                  setFormCategory(category);
+                  setFormRegionOpt(selectedRegion);
+                  setShowCompose(true);
+                }}
+              >
+                + 첫 투어모집 올리기
+              </button>
             </div>
           ) : (
             filteredPosts.map((post) => {
@@ -679,24 +722,13 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                       {post.diveTags.map((tag) => (
-                        <span
-                          key={tag}
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 800,
-                            padding: '3px 8px',
-                            borderRadius: 99,
-                            background: TAG_META[tag].bg,
-                            color: TAG_META[tag].fg,
-                            border: `1px solid ${TAG_META[tag].border}`,
-                          }}
-                        >
+                        <span key={tag} style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 99, background: TAG_META[tag].bg, color: TAG_META[tag].fg, border: `1px solid ${TAG_META[tag].border}` }}>
                           #{TAG_META[tag].ko}
                         </span>
                       ))}
                       {post.category === 'lightning' && (
                         <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 99, background: '#FFF3DF', color: '#C2621F' }}>
-                          번개
+                          투어모집
                         </span>
                       )}
                     </div>
@@ -706,29 +738,16 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                   <h3 style={{ margin: '8px 0 5px', fontSize: 15, fontWeight: 900, lineHeight: 1.38 }}>{post.title}</h3>
                   <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: '#314D58' }}>{post.body}</p>
 
-                  <div
-                    style={{
-                      marginTop: 10,
-                      padding: '8px 11px',
-                      borderRadius: 12,
-                      background: 'var(--c-bg)',
-                      border: '1px solid var(--c-border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 3,
-                      fontSize: 12,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800 }}>
-                      <AppIcon name="pin" size={14} color="#0D9E88" />
-                      <span>{post.location}</span>
-                      {post.dateRange && (
-                        <span style={{ marginLeft: 'auto', color: 'var(--c-primary-deep)', fontSize: 11.5 }}>{post.dateRange}</span>
-                      )}
+                  {/* 언제 · 어디 모집 정보 박스 */}
+                  <div style={{ marginTop: 10, padding: '9px 11px', borderRadius: 12, background: 'var(--c-bg)', border: '1px solid var(--c-border)', display: 'grid', gridTemplateColumns: post.dateRange ? '1fr 1fr' : '1fr', gap: 8, fontSize: 12 }}>
+                    <div>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)' }}>어디로</div>
+                      <div style={{ fontWeight: 900, color: 'var(--c-text)', marginTop: 1 }}>{post.location}</div>
                     </div>
-                    {post.levelRequirement && (
-                      <div style={{ fontSize: 11.5, color: 'var(--c-text-sub)', fontWeight: 700 }}>
-                        권장 조건: {post.levelRequirement}
+                    {post.dateRange && (
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)' }}>언제</div>
+                        <div style={{ fontWeight: 900, color: 'var(--c-primary-deep)', marginTop: 1 }}>{post.dateRange}</div>
                       </div>
                     )}
                   </div>
@@ -743,14 +762,7 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                           <span style={{ color: 'var(--c-text-sub)' }}>{Math.max(0, max - curr)}자리 남음</span>
                         </div>
                         <div style={{ height: 7, borderRadius: 99, background: '#E6F0F4', overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              width: `${Math.min(100, Math.round((curr / max) * 100))}%`,
-                              height: '100%',
-                              borderRadius: 99,
-                              background: post.joinedByMe ? '#14C7AB' : 'linear-gradient(90deg, #14C7AB, #FFB02E)',
-                            }}
-                          />
+                          <div style={{ width: `${Math.min(100, Math.round((curr / max) * 100))}%`, height: '100%', borderRadius: 99, background: post.joinedByMe ? '#14C7AB' : 'linear-gradient(90deg, #14C7AB, #FFB02E)' }} />
                         </div>
                       </div>
                       <button
@@ -760,38 +772,22 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                         disabled={isFull}
                         onClick={() => toggleJoin(post.id)}
                       >
-                        {post.joinedByMe ? '참여중 ✓' : isFull ? '마감' : '함께하기'}
+                        {post.joinedByMe ? '참여중 ✓' : isFull ? '마감' : '같이 가요'}
                       </button>
                     </div>
                   )}
 
-                  <div
-                    style={{
-                      marginTop: 11,
-                      paddingTop: 10,
-                      borderTop: '1px solid var(--c-border)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
+                  <div style={{ marginTop: 11, paddingTop: 10, borderTop: '1px solid var(--c-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {post.authorName}{' '}
-                      {post.authorBadge && (
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-text-sub)' }}>· {post.authorBadge}</span>
-                      )}
+                      {post.authorBadge && <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-text-sub)' }}>· {post.authorBadge}</span>}
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="chip" style={{ padding: '4px 10px' }} onClick={() => toggleLike(post.id)}>
                         <AppIcon name={post.likedByMe ? 'heartFilled' : 'heart'} size={13} color={post.likedByMe ? '#E05A63' : '#6F8B98'} />
                         {post.likes}
                       </button>
-                      <button
-                        type="button"
-                        className={`chip ${isOpenComments ? 'active' : ''}`}
-                        style={{ padding: '4px 10px' }}
-                        onClick={() => setExpandedComments((p) => ({ ...p, [post.id]: !p[post.id] }))}
-                      >
+                      <button type="button" className={`chip ${isOpenComments ? 'active' : ''}`} style={{ padding: '4px 10px' }} onClick={() => setExpandedComments((p) => ({ ...p, [post.id]: !p[post.id] }))}>
                         <AppIcon name="chat" size={13} />
                         {post.comments.length}
                       </button>
@@ -810,22 +806,8 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                         </div>
                       ))}
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <input
-                          className="field-input"
-                          style={{ flex: 1, padding: '8px 10px', fontSize: 12.5 }}
-                          placeholder="댓글 남기기…"
-                          value={commentDrafts[post.id] ?? ''}
-                          onChange={(e) => setCommentDrafts((p) => ({ ...p, [post.id]: e.target.value }))}
-                          onKeyDown={(e) => { if (e.key === 'Enter') addComment(post.id); }}
-                        />
-                        <button
-                          type="button"
-                          className="btn-3d btn-mint"
-                          style={{ minHeight: 36, width: 'auto', padding: '6px 12px', fontSize: 12 }}
-                          onClick={() => addComment(post.id)}
-                        >
-                          등록
-                        </button>
+                        <input className="field-input" style={{ flex: 1, padding: '8px 10px', fontSize: 12.5 }} placeholder="댓글 남기기…" value={commentDrafts[post.id] ?? ''} onChange={(e) => setCommentDrafts((p) => ({ ...p, [post.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') addComment(post.id); }} />
+                        <button type="button" className="btn-3d btn-mint" style={{ minHeight: 36, width: 'auto', padding: '6px 12px', fontSize: 12 }} onClick={() => addComment(post.id)}>등록</button>
                       </div>
                     </div>
                   )}
@@ -836,46 +818,20 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
         </div>
       )}
 
-      {/* Diver Profile Detail Bottom Sheet (MyRealTrip Companion Profile View) */}
+      {/* Diver Profile Detail Bottom Sheet (Unlocked ONLY after registering own profile!) */}
       {activeDiver && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 85,
-            background: 'rgba(13, 30, 38, 0.58)',
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            padding: 12,
-          }}
+          style={{ position: 'fixed', inset: 0, zIndex: 85, background: 'rgba(13, 30, 38, 0.58)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 12 }}
           onClick={() => setActiveDiver(null)}
         >
-          <div
-            className="card"
-            style={{ width: '100%', maxWidth: 410, maxHeight: '84dvh', overflowY: 'auto', marginBottom: 0, padding: 18 }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="card" style={{ width: '100%', maxWidth: 410, maxHeight: '86dvh', overflowY: 'auto', marginBottom: 0, padding: 18 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <span className="pill">다이버 동행 프로필</span>
+              <span className="pill">다이버 상세 프로필</span>
               <button type="button" className="chip" onClick={() => setActiveDiver(null)}>닫기</button>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
-              <div
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 22,
-                  background: activeDiver.avatarGradient,
-                  color: '#fff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 26,
-                  fontWeight: 900,
-                }}
-              >
+              <div style={{ width: 64, height: 64, borderRadius: 22, background: activeDiver.avatarGradient, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 900 }}>
                 {activeDiver.name.slice(0, 1)}
               </div>
               <div>
@@ -884,123 +840,80 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                   <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--c-text-sub)' }}>{activeDiver.handle}</span>
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-text-sub)', marginTop: 2 }}>
-                  {activeDiver.ageGroup} · {activeDiver.genderLabel}
+                  {activeDiver.genderLabel} · MBTI {activeDiver.mbti ?? '미공개'} · 누적 {activeDiver.logCount}로그
                 </div>
                 <div style={{ fontSize: 12.5, fontWeight: 900, color: '#0D9E88', marginTop: 3 }}>
-                  {activeDiver.agency} {activeDiver.level} · 누적 {activeDiver.logCount}로그
+                  {activeDiver.agency} {activeDiver.level}
                 </div>
               </div>
             </div>
 
-            <div
-              style={{
-                padding: '11px 13px',
-                borderRadius: 14,
-                background: '#EAFAF7',
-                border: '1px solid #BCEBE2',
-                marginBottom: 12,
-              }}
-            >
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#0D9E88' }}>희망 다이빙 여행지 &amp; 일정</div>
-              <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--c-text)', marginTop: 2 }}>
-                {activeDiver.targetDestination}
+            {/* Extended Lifestyle & Budget Cards */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 12, textAlign: 'center' }}>
+              <div style={{ background: '#FFF8EB', borderRadius: 11, padding: '8px 4px', border: '1px solid #F2D7A4' }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: '#9B6207' }}>지출 스타일</div>
+                <div style={{ fontSize: 11.5, fontWeight: 900, color: '#372F26', marginTop: 2 }}>
+                  {activeDiver.budgetStyle ? BUDGET_LABEL[activeDiver.budgetStyle] : '적당히 균형형'}
+                </div>
               </div>
+              <div style={{ background: '#F4FAFC', borderRadius: 11, padding: '8px 4px', border: '1px solid var(--c-border)' }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)' }}>주량</div>
+                <div style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--c-text)', marginTop: 2 }}>
+                  {activeDiver.drinking ? DRINKING_LABEL[activeDiver.drinking] : '가볍게 1~2잔'}
+                </div>
+              </div>
+              <div style={{ background: '#F4FAFC', borderRadius: 11, padding: '8px 4px', border: '1px solid var(--c-border)' }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--c-text-sub)' }}>흡연 여부</div>
+                <div style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--c-text)', marginTop: 2 }}>
+                  {activeDiver.smoking ? SMOKING_LABEL[activeDiver.smoking] : '비흡연'}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ padding: '11px 13px', borderRadius: 14, background: '#EAFAF7', border: '1px solid #BCEBE2', marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#0D9E88' }}>희망 여행지 &amp; 일정</div>
+              <div style={{ fontSize: 15, fontWeight: 900, color: 'var(--c-text)', marginTop: 2 }}>{activeDiver.targetDestination}</div>
               <div style={{ fontSize: 12.5, fontWeight: 800, color: '#2B5C6B', marginTop: 2 }}>{activeDiver.dateRange}</div>
             </div>
 
             <div style={{ fontSize: 13, lineHeight: 1.6, color: '#2A4450', marginBottom: 12 }}>{activeDiver.bio}</div>
 
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 6 }}>다이빙 스타일</div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {activeDiver.styleTags.map((st) => (
-                  <span key={st} className="pill" style={{ background: '#F0F6F8', color: '#294856' }}>
-                    #{st}
-                  </span>
-                ))}
-              </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+              {activeDiver.styleTags.map((st) => (
+                <span key={st} className="pill" style={{ background: '#F0F6F8', color: '#294856' }}>#{st}</span>
+              ))}
             </div>
 
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 6 }}>다녀온 바다</div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {activeDiver.visitedPlaces.map((pl) => (
-                  <span key={pl} className="pill" style={{ background: '#FFF8EB', color: '#9B6207' }}>
-                    {pl}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div
-              style={{
-                padding: '9px 11px',
-                borderRadius: 12,
-                background: 'var(--c-bg)',
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#3D5C68',
-                marginBottom: 14,
-              }}
-            >
-              최근 한마디: “{activeDiver.recentMood}”
-            </div>
-
-            <button
-              type="button"
-              className={`btn-3d ${activeDiver.matchedByMe ? 'btn-amber' : 'btn-mint'}`}
-              onClick={() => toggleMatchDiver(activeDiver)}
-            >
-              {activeDiver.matchedByMe ? '동행 제안 완료 ✓ (취소하기)' : `${activeDiver.name}님께 동행 제안하기`}
+            <button type="button" className={`btn-3d ${activeDiver.matchedByMe ? 'btn-amber' : 'btn-mint'}`} onClick={() => toggleMatchDiver(activeDiver)}>
+              {activeDiver.matchedByMe ? '함께가요 제안 완료 ✓ (취소)' : `${activeDiver.name}님께 함께가요 제안하기`}
             </button>
           </div>
         </div>
       )}
 
-      {/* Compose Modal */}
+      {/* Compose Modal (Companion Profile Registration / Tour Recruitment / Board) */}
       {showCompose && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 82,
-            background: 'rgba(13, 30, 38, 0.56)',
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            padding: 12,
-          }}
+          style={{ position: 'fixed', inset: 0, zIndex: 82, background: 'rgba(13, 30, 38, 0.56)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 12 }}
           onClick={() => setShowCompose(false)}
         >
-          <div
-            className="card"
-            style={{ width: '100%', maxWidth: 410, maxHeight: '86dvh', overflowY: 'auto', marginBottom: 0, padding: 16 }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="card" style={{ width: '100%', maxWidth: 410, maxHeight: '88dvh', overflowY: 'auto', marginBottom: 0, padding: 16 }} onClick={(e) => e.stopPropagation()}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ fontSize: 16, fontWeight: 900 }}>
-                {formCategory === 'companion' ? '내 동행 프로필 등록' : '함께가요 글쓰기'}
+                {formCategory === 'companion' ? '내 동행 프로필 등록' : formCategory === 'lightning' ? '투어모집 글 올리기' : '게시판 글쓰기'}
               </div>
               <button type="button" className="chip" onClick={() => setShowCompose(false)}>닫기</button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 12 }}>
               {(['companion', 'lightning', 'board'] as TogetherCategory[]).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`chip ${formCategory === c ? 'active' : ''}`}
-                  style={{ justifyContent: 'center' }}
-                  onClick={() => setFormCategory(c)}
-                >
+                <button key={c} type="button" className={`chip ${formCategory === c ? 'active' : ''}`} style={{ justifyContent: 'center' }} onClick={() => setFormCategory(c)}>
                   {CAT_META[c].ko}
                 </button>
               ))}
             </div>
 
-            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 6 }}>
-              다이빙 종목 태그 (복수 선택)
-            </div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 6 }}>다이빙 종목 태그</div>
             <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
               {(['scuba', 'freedive', 'technical'] as DiveMode[]).map((tag) => {
                 const selected = formTags.includes(tag);
@@ -1029,6 +942,61 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {/* Companion Profile Detailed Lifestyle Inputs */}
+              {formCategory === 'companion' && (
+                <div style={{ background: '#F4FAFC', borderRadius: 14, padding: 11, border: '1px solid var(--c-border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: '#0D9E88' }}>내 다이빙 · 여행 성향 프로필</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>로그 수</div>
+                      <input type="number" min={0} className="field-input" style={{ minHeight: 36, padding: '6px 8px' }} value={myLogCount} onChange={(e) => setMyLogCount(Number(e.target.value) || 0)} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>MBTI</div>
+                      <select className="field-input" style={{ minHeight: 36, padding: '6px 6px' }} value={myMbti} onChange={(e) => setMyMbti(e.target.value)}>
+                        {MBTI_LIST.map((m) => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>성별</div>
+                      <select className="field-input" style={{ minHeight: 36, padding: '6px 6px' }} value={myGender} onChange={(e) => setMyGender(e.target.value as GenderType)}>
+                        <option value="female">여성</option>
+                        <option value="male">남성</option>
+                        <option value="private">비공개</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>지출 스타일</div>
+                      <select className="field-input" style={{ minHeight: 36, padding: '6px 4px', fontSize: 12 }} value={myBudget} onChange={(e) => setMyBudget(e.target.value as TravelBudgetStyle)}>
+                        <option value="value">가성비형</option>
+                        <option value="balanced">적당히</option>
+                        <option value="premium">여유형</option>
+                      </select>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>주량</div>
+                      <select className="field-input" style={{ minHeight: 36, padding: '6px 4px', fontSize: 12 }} value={myDrinking} onChange={(e) => setMyDrinking(e.target.value as DrinkingStyle)}>
+                        <option value="none">안 마심</option>
+                        <option value="light">1~2잔</option>
+                        <option value="moderate">적당히</option>
+                        <option value="enjoy">애주가</option>
+                      </select>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>흡연</div>
+                      <select className="field-input" style={{ minHeight: 36, padding: '6px 4px', fontSize: 12 }} value={mySmoking} onChange={(e) => setMySmoking(e.target.value as SmokingStyle)}>
+                        <option value="non_smoker">비흡연</option>
+                        <option value="vape">전자담배</option>
+                        <option value="smoker">흡연</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 어디 (국가/지역) 선택 — 함께가요 & 투어모집 */}
               {formCategory !== 'board' && (
                 <button
                   type="button"
@@ -1049,85 +1017,87 @@ export function TogetherCommunityScreen({ profile, locale, onNotify, onRewardXp 
                     color: '#17323D',
                   }}
                 >
-                  <span>
-                    {formRegionOpt ? `${formRegionOpt.countryKo} · ${formRegionOpt.nameKo}` : '다이빙 지역 고르기 (필수)'}
-                  </span>
+                  <span>어디로: {formRegionOpt ? `${formRegionOpt.countryKo} · ${formRegionOpt.nameKo}` : '국가 / 지역 선택 (필수)'}</span>
                   <span style={{ color: '#0D9E88' }}>선택 ▾</span>
                 </button>
+              )}
+
+              {/* 언제 (날짜 / 월 / 기간 선택) — 투어모집 */}
+              {formCategory === 'lightning' && (
+                <div>
+                  <div style={{ display: 'flex', gap: 5, marginBottom: 6 }}>
+                    {([
+                      ['dates', '정확한 날짜'],
+                      ['month', '희망 월'],
+                      ['period', '기간/주말'],
+                    ] as const).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        className={`chip ${formWhenType === k ? 'active' : ''}`}
+                        style={{ flex: 1, justifyContent: 'center', padding: '5px 6px', fontSize: 11.5 }}
+                        onClick={() => {
+                          setFormWhenType(k);
+                          setFormDateRange(k === 'dates' ? '2027.02.14 ~ 02.18' : k === 'month' ? '2027년 3월 중' : '주말 2박 3일');
+                        }}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    className="field-input"
+                    placeholder={formWhenType === 'dates' ? '언제 (예: 2027.02.14 ~ 02.18)' : formWhenType === 'month' ? '언제 (예: 2027년 3월 초)' : '언제 (예: 3박 4일 / 주말)'}
+                    value={formDateRange}
+                    onChange={(e) => setFormDateRange(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {formCategory === 'companion' && (
+                <input className="field-input" placeholder="희망 일정 (예: 2027년 2월 중 4박 5일)" value={formDateRange} onChange={(e) => setFormDateRange(e.target.value)} />
               )}
 
               {formCategory !== 'companion' && (
                 <input
                   className="field-input"
-                  placeholder={formCategory === 'lightning' ? '번개 제목 (예: 이번 토요일 K-26 오전 버디 구해요)' : '게시글 제목'}
+                  placeholder={formCategory === 'lightning' ? '모집 제목 (예: 2월 대만 샤오류추 거북이 투어 같이 가요!)' : '게시글 제목'}
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                 />
               )}
 
-              <input
-                className="field-input"
-                placeholder={
-                  formCategory === 'companion'
-                    ? '희망 일정 (예: 2027.02.10 ~ 02.15)'
-                    : formCategory === 'lightning'
-                      ? '모임 시간 (예: 이번 주 토 09:00 ~ 13:00)'
-                      : '관련 지역/장비 (선택)'
-                }
-                value={formCategory === 'board' ? formLocationDetail : formDateRange}
-                onChange={(e) =>
-                  formCategory === 'board' ? setFormLocationDetail(e.target.value) : setFormDateRange(e.target.value)
-                }
-              />
-
               {formCategory === 'lightning' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.7fr', gap: 8 }}>
-                  <input
-                    className="field-input"
-                    placeholder="세부 장소 (예: 알로나비치 / K-26)"
-                    value={formLocationDetail}
-                    onChange={(e) => setFormLocationDetail(e.target.value)}
-                  />
+                  <input className="field-input" placeholder="세부 포인트/리조트 (선택)" value={formLocationDetail} onChange={(e) => setFormLocationDetail(e.target.value)} />
                   <select className="field-input" value={formMaxMembers} onChange={(e) => setFormMaxMembers(Number(e.target.value))}>
-                    {[2, 3, 4, 5, 6, 8].map((n) => (
-                      <option key={n} value={n}>정원 {n}명</option>
-                    ))}
+                    {[2, 3, 4, 5, 6, 8].map((n) => <option key={n} value={n}>모집 {n}명</option>)}
                   </select>
                 </div>
               )}
 
               {formCategory === 'companion' && (
-                <input
-                  className="field-input"
-                  placeholder="다이빙 스타일 태그 (쉼표 구분, 예: 수중사진, 여유 펀다이빙)"
-                  value={formStyleTags}
-                  onChange={(e) => setFormStyleTags(e.target.value)}
-                />
+                <input className="field-input" placeholder="선호 스타일 태그 (예: 여유 펀다이빙, 수중사진)" value={formStyleTags} onChange={(e) => setFormStyleTags(e.target.value)} />
               )}
 
               <textarea
                 className="field-input"
                 rows={4}
-                placeholder={
-                  formCategory === 'companion'
-                    ? '간단한 자기소개와 함께하고 싶은 다이빙 분위기를 적어주세요.'
-                    : '모임 내용, 예상 비용, 준비물 등을 적어주세요.'
-                }
+                placeholder={formCategory === 'companion' ? '간단한 자기소개와 함께하고 싶은 다이빙 스타일을 적어주세요.' : '투어 일정, 예상 예산, 희망 레벨 등을 적어주세요.'}
                 value={formBody}
                 onChange={(e) => setFormBody(e.target.value)}
               />
               <button type="button" className="btn-3d btn-mint" onClick={handleSubmitCompose}>
-                {formCategory === 'companion' ? '내 동행 프로필 등록하기' : '등록하기'}
+                {formCategory === 'companion' ? '내 프로필 등록하고 다른 다이버 보기' : '등록하기'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MyRealTrip-Style Destination Picker Modal */}
       <DestinationPickerModal
         open={regionPickerMode !== null}
-        title={regionPickerMode === 'filter' ? '번개·동행 다이빙 지역 선택' : '모임 지역 고르기'}
+        title={regionPickerMode === 'filter' ? '다이빙 국가 · 지역 선택' : '어디로 떠나시나요? (국가 · 지역)'}
         selectedId={regionPickerMode === 'filter' ? selectedRegion?.id : formRegionOpt?.id}
         allowAll={regionPickerMode === 'filter'}
         includeKoreaPools

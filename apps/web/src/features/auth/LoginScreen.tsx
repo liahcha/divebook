@@ -98,12 +98,29 @@ export function LoginScreen({ locale, onChangeLocale, onLoggedIn }: LoginScreenP
             </div>
             <span className="pill" style={{ background: '#fff' }}>즉시 시작</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button type="button" className="btn btn-primary" onClick={() => onLoggedIn(loginAsDevAccount('diver'))}>
-              <AppIcon name="scuba" size={18} color="#fff" />
-              <span>다이버 계정 체험 (스쿠버 100 · 프리 50)</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <button type="button" className="btn btn-white btn-sm" style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px' }} onClick={() => onLoggedIn(loginAsDevAccount('diver'))}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <AppIcon name="scuba" size={16} color="#6F8B98" />
+                <span>다이버 · 무료 (프리)</span>
+              </span>
+              <span className="pill" style={{ background: '#F0F5F7', color: '#536E7A' }}>Free</span>
             </button>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button type="button" className="btn btn-primary btn-sm" style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px' }} onClick={() => onLoggedIn(loginAsDevAccount('diver_openwater'))}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <AppIcon name="scuba" size={16} color="#fff" />
+                <span>다이버 · 오픈워터 (기본플랜)</span>
+              </span>
+              <span className="pill" style={{ background: 'rgba(255,255,255,0.25)', color: '#fff' }}>OW 월구독</span>
+            </button>
+            <button type="button" className="btn btn-sm" style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px', background: '#7B4FD6', color: '#fff', boxShadow: '0 4px 0 #5B35AD' }} onClick={() => onLoggedIn(loginAsDevAccount('diver_advanced'))}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <AppIcon name="award" size={16} color="#fff" />
+                <span>다이버 · 어드밴스드 (고급플랜)</span>
+              </span>
+              <span className="pill" style={{ background: 'rgba(255,255,255,0.22)', color: '#fff' }}>ADV 연구독</span>
+            </button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
               <button type="button" className="btn btn-white btn-sm" style={{ width: '100%' }} onClick={() => onLoggedIn(loginAsDevAccount('instructor'))}>
                 <AppIcon name="stamp" size={16} color="#C2621F" />
                 <span>강사 (Daniel K.)</span>

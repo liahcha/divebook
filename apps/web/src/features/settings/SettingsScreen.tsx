@@ -1,13 +1,18 @@
 import { useState } from 'react';
 import {
   DIVE_AGENCIES_BY_TRACK,
+  getPlanEntitlements,
   WORLD_LANGUAGES,
   type DevAccountProfile,
   type DiveComputerBrand,
   type DiverLicense,
   type DiverTrack,
+  type DrinkingStyle,
   type EntryType,
   type GasMixType,
+  type GenderType,
+  type SmokingStyle,
+  type TravelBudgetStyle,
   type UserDiveSettings,
   type UserRole,
 } from '@divebook/domain';
@@ -93,7 +98,13 @@ export function SettingsScreen({
     }
   }
 
+  const entitlements = getPlanEntitlements(profile.subscriptionPlan);
+
   async function handlePair() {
+    if (!entitlements.canSyncDiveComputer) {
+      onToast('다이브 컴퓨터 연동은 오픈워터 이상 플랜에서 이용할 수 있어요!');
+      return;
+    }
     setPairing(true);
     try {
       const res = await pairDiveComputer(selectedBrand, selectedModel);
@@ -189,7 +200,7 @@ export function SettingsScreen({
             <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               <span className="pill">{profDraft.agency} · {profDraft.level}</span>
               <span className="pill" style={{ background: '#F3FAFC', color: 'var(--c-text-sub)' }}>
-                {isFirebaseConfigured ? 'Firebase 클라우드 연동' : '로컬 오프라인 계정'}
+                {isFirebaseConfigured ? '클라우드 동기화' : '기기 저장'}
               </span>
             </div>
           </div>
@@ -209,6 +220,94 @@ export function SettingsScreen({
         <div style={{ marginBottom: 10 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 3 }}>소개 (Bio)</div>
           <input className="input-box" placeholder="좋아하는 바다나 다이빙 스타일…" value={profDraft.bio ?? ''} onChange={(e) => setProfDraft({ ...profDraft, bio: e.target.value })} />
+        </div>
+
+        {/* 내 다이빙 · 여행 성향 프로필 (로그수 · MBTI · 성별 · 여행지출 · 주량 · 흡연여부) */}
+        <div style={{ background: '#F4FAFC', borderRadius: 14, padding: 11, border: '1px solid var(--c-border)', marginBottom: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 900, color: '#0D9E88', marginBottom: 8 }}>
+            여행 · 동행 성향 정보
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 8 }}>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>누적 로그 수</div>
+              <input
+                type="number"
+                min={0}
+                className="input-box"
+                style={{ minHeight: 38, padding: '0 8px', fontSize: 13 }}
+                value={profDraft.logCount ?? 0}
+                onChange={(e) => setProfDraft({ ...profDraft, logCount: Number(e.target.value) || 0 })}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>MBTI</div>
+              <select
+                className="input-box"
+                style={{ minHeight: 38, padding: '0 6px', fontSize: 12.5 }}
+                value={profDraft.mbti ?? 'ENFP'}
+                onChange={(e) => setProfDraft({ ...profDraft, mbti: e.target.value })}
+              >
+                {['ENFP', 'INFP', 'ENFJ', 'INFJ', 'ENTP', 'INTP', 'ENTJ', 'INTJ', 'ESFP', 'ISFP', 'ESTP', 'ISTP', 'ESFJ', 'ISFJ', 'ESTJ', 'ISTJ'].map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>성별</div>
+              <select
+                className="input-box"
+                style={{ minHeight: 38, padding: '0 6px', fontSize: 12.5 }}
+                value={profDraft.gender ?? 'private'}
+                onChange={(e) => setProfDraft({ ...profDraft, gender: e.target.value as GenderType })}
+              >
+                <option value="female">여성</option>
+                <option value="male">남성</option>
+                <option value="private">비공개</option>
+              </select>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>여행 지출</div>
+              <select
+                className="input-box"
+                style={{ minHeight: 38, padding: '0 4px', fontSize: 12 }}
+                value={profDraft.budgetStyle ?? 'balanced'}
+                onChange={(e) => setProfDraft({ ...profDraft, budgetStyle: e.target.value as TravelBudgetStyle })}
+              >
+                <option value="value">가성비 알뜰</option>
+                <option value="balanced">적당히 균형</option>
+                <option value="premium">여유·프리미엄</option>
+              </select>
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>주량</div>
+              <select
+                className="input-box"
+                style={{ minHeight: 38, padding: '0 4px', fontSize: 12 }}
+                value={profDraft.drinking ?? 'light'}
+                onChange={(e) => setProfDraft({ ...profDraft, drinking: e.target.value as DrinkingStyle })}
+              >
+                <option value="none">안 마심</option>
+                <option value="light">가볍게 1~2잔</option>
+                <option value="moderate">적당히 즐김</option>
+                <option value="enjoy">애주가</option>
+              </select>
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-text-sub)', marginBottom: 2 }}>흡연 여부</div>
+              <select
+                className="input-box"
+                style={{ minHeight: 38, padding: '0 4px', fontSize: 12 }}
+                value={profDraft.smoking ?? 'non_smoker'}
+                onChange={(e) => setProfDraft({ ...profDraft, smoking: e.target.value as SmokingStyle })}
+              >
+                <option value="non_smoker">비흡연</option>
+                <option value="vape">전자담배</option>
+                <option value="smoker">흡연</option>
+              </select>
+            </div>
+          </div>
         </div>
 
         {/* 다이빙 라이선스 에이전시 / 등급 / 번호 */}
@@ -422,11 +521,23 @@ export function SettingsScreen({
           <span
             className="pill"
             style={{
-              background: draft.computer.connected ? 'var(--c-primary-soft)' : '#F3F6F8',
-              color: draft.computer.connected ? 'var(--c-primary-deep)' : 'var(--c-text-sub)',
+              background: !entitlements.canSyncDiveComputer
+                ? '#FFF3DF'
+                : draft.computer.connected
+                  ? 'var(--c-primary-soft)'
+                  : '#F3F6F8',
+              color: !entitlements.canSyncDiveComputer
+                ? '#9B6207'
+                : draft.computer.connected
+                  ? 'var(--c-primary-deep)'
+                  : 'var(--c-text-sub)',
             }}
           >
-            {draft.computer.connected ? draft.computer.modelName : '미연결'}
+            {!entitlements.canSyncDiveComputer
+              ? '오픈워터+ 전용'
+              : draft.computer.connected
+                ? draft.computer.modelName
+                : '미연결'}
           </span>
         </div>
 

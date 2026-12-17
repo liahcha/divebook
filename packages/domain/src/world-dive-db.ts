@@ -1,3 +1,5 @@
+import { EXTRA_WORLD_DIVE_REGIONS } from './world-dive-db-extra';
+
 export interface DiveResortInfo {
   id: string;
   name: string;
@@ -981,6 +983,7 @@ export const WORLD_DIVE_REGIONS: WorldDiveRegion[] = [
       { id: 'res-malta-dive', name: 'Dive Systems Malta', agencyBadge: 'PADI 5★ CDC', googlePlaceId: 'ChIJ-malta', mapsQuery: 'Dive Systems Malta Sliema', lat: 35.914, lng: 14.504, priceFromUsd: 88, communityAvgUsd: 85, communityReviews: 77, specialties: ['Wrecks', 'Gozo Trips'] },
     ],
   },
+  ...EXTRA_WORLD_DIVE_REGIONS,
 ];
 
 export interface CountrySummary {

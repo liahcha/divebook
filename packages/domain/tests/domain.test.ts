@@ -18,11 +18,13 @@ import {
   getAllBookSpecies,
   getAllThemedMarineBooks,
   getAllUniqueSpecies,
+  getPlanEntitlements,
   getWorldCountries,
   MARINE_GUIDE_BOOKS,
   SEED_COMMUNITY_CONTRIBUTIONS,
   SEED_COMPANION_PROFILES,
   SEED_TOGETHER_POSTS,
+  SUBSCRIPTION_PLAN_TIERS,
   translateUi,
   validateStampIssue,
   WORLD_DIVE_REGIONS,
@@ -253,5 +255,21 @@ describe('Cetaceans Field Guide, Expanded Fish Atlas, Together Community & Freed
     expect(FREEDIVE_COMPETITIONS.some((c) => c.venueType === 'pool')).toBe(true);
     expect(FREEDIVE_COMPETITIONS.some((c) => c.venueType === 'depth')).toBe(true);
     expect(DEFAULT_FREEDIVE_GOALS.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('provides 45+ global dive regions including Taiwan in Asia, 3-tier monthly/annual plans, and plan-separated test accounts', () => {
+    expect(WORLD_DIVE_REGIONS.length).toBeGreaterThanOrEqual(45);
+    const twRegions = WORLD_DIVE_REGIONS.filter((r) => r.countryCode === 'TW');
+    expect(twRegions.length).toBeGreaterThanOrEqual(3);
+    expect(twRegions.every((r) => r.continent === 'Asia')).toBe(true);
+
+    expect(SUBSCRIPTION_PLAN_TIERS.map((p) => p.tier)).toEqual(['free', 'openwater', 'advanced']);
+    expect(getPlanEntitlements('free').canSyncDiveComputer).toBe(false);
+    expect(getPlanEntitlements('openwater_monthly').canSyncDiveComputer).toBe(true);
+    expect(getPlanEntitlements('openwater_annual').canUseTechnicalDecoLog).toBe(false);
+    expect(getPlanEntitlements('advanced_annual').canUseTechnicalDecoLog).toBe(true);
+    expect(DEV_ACCOUNTS.diver.subscriptionPlan).toBe('free');
+    expect(DEV_ACCOUNTS.diver_openwater.subscriptionPlan).toBe('openwater_monthly');
+    expect(DEV_ACCOUNTS.diver_advanced.subscriptionPlan).toBe('advanced_annual');
   });
 });
