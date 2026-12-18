@@ -378,72 +378,131 @@ export default {
       return json({ photoUrl: null }, 200, 600);
     }
 
-    // 6. Open Worldwide Dive Sites Proxy — OpenStreetMap Overpass API (ODbL)
+    // 6. Open Worldwide Dive Sites & Local Dive Resorts Proxy — OpenStreetMap Overpass API (ODbL)
     if (url.pathname === '/api/atlas/osm-sites' && request.method === 'GET') {
       const lat = Number(url.searchParams.get('lat'));
       const lng = Number(url.searchParams.get('lng'));
       const radiusM = Math.min(120_000, Math.max(5_000, Number(url.searchParams.get('radiusM') ?? '60000') || 60000));
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        return json({ sites: [], error: 'invalid_coords' }, 400);
+        return json({ sites: [], shops: [], error: 'invalid_coords' }, 400);
       }
 
-      const overpassQuery = `[out:json][timeout:12];(node["sport"="scuba_diving"](around:${radiusM},${lat},${lng});node["seamark:type"="diving"](around:${radiusM},${lat},${lng});node["scuba_diving"="yes"](around:${radiusM},${lat},${lng});way["sport"="scuba_diving"](around:${radiusM},${lat},${lng}););out center 40;`;
-      try {
-        const res = await fetch('https://overpass-api.de/api/interpreter', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/x-www-form-urlencoded',
-            'user-agent': 'DiveBook-BubuPaperDive/1.0',
-          },
-          body: `data=${encodeURIComponent(overpassQuery)}`,
-        });
-        if (!res.ok) return json({ sites: [], source: 'OpenStreetMap (busy)' }, 200);
-        const data = (await res.json()) as {
-          elements?: Array<{
-            id: number;
-            lat?: number;
-            lon?: number;
-            center?: { lat: number; lon: number };
-            tags?: Record<string, string>;
-          }>;
-        };
+      const overpassQuery = `[out:json][timeout:14];(node["sport"="scuba_diving"](around:${radiusM},${lat},${lng});node["seamark:type"="diving"](around:${radiusM},${lat},${lng});node["scuba_diving"="yes"](around:${radiusM},${lat},${lng});way["sport"="scuba_diving"](around:${radiusM},${lat},${lng});node["shop"="scuba_diving"](around:${radiusM},${lat},${lng});node["leisure"="dive_centre"](around:${radiusM},${lat},${lng});way["shop"="scuba_diving"](around:${radiusM},${lat},${lng});way["leisure"="dive_centre"](around:${radiusM},${lat},${lng}););out center 70;`;
+      const mirrors = [
+        'https://overpass.private.coffee/api/interpreter',
+        'https://overpass-api.de/api/interpreter',
+      ];
 
-        const seen = new Set<string>();
-        const sites = (data.elements ?? [])
-          .map((el) => {
-            const name = el.tags?.['name:en'] || el.tags?.name || el.tags?.['seamark:name'] || '';
-            const sLat = el.lat ?? el.center?.lat;
-            const sLng = el.lon ?? el.center?.lon;
-            return {
-              id: `osm-${el.id}`,
-              name: name.trim(),
-              lat: sLat,
-              lng: sLng,
-              depth: el.tags?.['scuba_diving:maxdepth'] || el.tags?.depth || null,
-              entry: el.tags?.['scuba_diving:entry'] || el.tags?.['scuba_diving:type'] || 'OSM Dive Spot',
+      try {
+        interface OverpassElement {
+          id: number;
+          lat?: number;
+          lon?: number;
+          center?: { lat: number; lon: number };
+          tags?: Record<string, string>;
+        }
+        let elements: OverpassElement[] | null = null;
+
+        for (const endpoint of mirrors) {
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/x-www-form-urlencoded',
+                'user-agent': 'DiveBook-BubuPaperDive/1.0',
+              },
+              body: `data=${encodeURIComponent(overpassQuery)}`,
+            });
+            if (res.ok) {
+              const data = (await res.json()) as { elements?: OverpassElement[] };
+              if (Array.isArray(data.elements)) {
+                elements = data.elements;
+                break;
+              }
+            }
+          } catch {
+            // try next mirror
+          }
+        }
+
+        const resolvedElements: OverpassElement[] | null = elements;
+        if (!resolvedElements) {
+          return json({ sites: [], shops: [], source: 'OpenStreetMap (busy)' }, 200);
+        }
+
+        const seenSites = new Set<string>();
+        const seenShops = new Set<string>();
+        const sites: Array<{
+          id: string;
+          name: string;
+          lat: number;
+          lng: number;
+          depth: string | null;
+          entry: string;
+          website: string | null;
+        }> = [];
+        const shops: Array<{
+          id: string;
+          name: string;
+          lat: number;
+          lng: number;
+          agencyBadge: string;
+          website: string | null;
+        }> = [];
+
+        for (const el of resolvedElements) {
+          const name = (el.tags?.['name:ko'] || el.tags?.['name:en'] || el.tags?.name || el.tags?.['seamark:name'] || '').trim();
+          const sLat = el.lat ?? el.center?.lat;
+          const sLng = el.lon ?? el.center?.lon;
+          if (!name || !Number.isFinite(sLat) || !Number.isFinite(sLng)) continue;
+
+          const isShop =
+            el.tags?.shop === 'scuba_diving' ||
+            el.tags?.leisure === 'dive_centre' ||
+            /\b(dive\s*(shop|center|centre|club|resort|school)|scuba|다이빙|스쿠버|리조트)\b/i.test(name);
+
+          const key = name.toLowerCase();
+          if (isShop) {
+            if (seenShops.has(key) || shops.length >= 20) continue;
+            seenShops.add(key);
+            const org =
+              el.tags?.['scuba_diving:organization'] ||
+              (/PADI/i.test(name) ? 'PADI Center' : /SSI/i.test(name) ? 'SSI Center' : 'Dive Center');
+            shops.push({
+              id: `osm-shop-${el.id}`,
+              name,
+              lat: sLat!,
+              lng: sLng!,
+              agencyBadge: String(org).slice(0, 24),
               website: el.tags?.website || null,
-            };
-          })
-          .filter((s) => s.name && Number.isFinite(s.lat) && Number.isFinite(s.lng))
-          .filter((s) => {
-            const key = s.name.toLowerCase();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          })
-          .slice(0, 30);
+            });
+          } else {
+            if (seenSites.has(key) || sites.length >= 30) continue;
+            seenSites.add(key);
+            sites.push({
+              id: `osm-${el.id}`,
+              name,
+              lat: sLat!,
+              lng: sLng!,
+              depth: el.tags?.['scuba_diving:maxdepth'] || el.tags?.depth || null,
+              entry: el.tags?.['scuba_diving:entry'] || el.tags?.['scuba_diving:type'] || 'Dive Spot',
+              website: el.tags?.website || null,
+            });
+          }
+        }
 
         return json(
           {
             sites,
-            count: sites.length,
-            source: 'OpenStreetMap Overpass API (© OpenStreetMap contributors, ODbL)',
+            shops,
+            count: sites.length + shops.length,
+            source: 'OpenStreetMap (© OpenStreetMap contributors, ODbL)',
           },
           200,
           3600,
         );
       } catch {
-        return json({ sites: [], source: 'OpenStreetMap (offline fallback)' }, 200);
+        return json({ sites: [], shops: [], source: 'OpenStreetMap (offline fallback)' }, 200);
       }
     }
 

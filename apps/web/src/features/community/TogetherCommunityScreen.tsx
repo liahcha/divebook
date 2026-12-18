@@ -24,8 +24,8 @@ interface Props {
   onRewardXp?: (amount: number, reason: string) => void;
 }
 
-const POSTS_STORAGE_KEY = 'divebook_together_posts_v3';
-const PROFILES_STORAGE_KEY = 'divebook_companion_profiles_v2';
+const POSTS_STORAGE_KEY = 'divebook_together_posts_v4';
+const PROFILES_STORAGE_KEY = 'divebook_companion_profiles_v3';
 
 const MBTI_LIST = ['ENFP', 'INFP', 'ENFJ', 'INFJ', 'ENTP', 'INTP', 'ENTJ', 'INTJ', 'ESFP', 'ISFP', 'ESTP', 'ISTP', 'ESFJ', 'ISFJ', 'ESTJ', 'ISTJ'];
 
@@ -751,6 +751,11 @@ export function TogetherCommunityScreen({ profile, locale, diveCount, onUpdatePr
                       </div>
                     )}
                   </div>
+                  {post.levelRequirement && (
+                    <div style={{ marginTop: 6, fontSize: 11, fontWeight: 800, color: '#1E4E79' }}>
+                      권장 자격 · 장비: {post.levelRequirement}
+                    </div>
+                  )}
 
                   {hasSlots && (
                     <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10 }}>

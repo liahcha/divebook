@@ -30,6 +30,15 @@ export interface OsmDiveSiteItem {
   website: string | null;
 }
 
+export interface OsmDiveShopItem {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  agencyBadge: string;
+  website: string | null;
+}
+
 const PHOTO_CACHE_KEY = 'divebook_open_photo_cache_v2';
 const memPhotoCache = new Map<string, OpenPhotoResult>();
 
@@ -193,16 +202,21 @@ export async function fetchOpenPhoto(kind: 'species' | 'site', query: string): P
   return { photoUrl: null };
 }
 
-export async function fetchOsmDiveSitesNearby(lat: number, lng: number, radiusM = 75000): Promise<{ sites: OsmDiveSiteItem[]; source: string }> {
+export async function fetchOsmDiveSitesNearby(
+  lat: number,
+  lng: number,
+  radiusM = 75000,
+): Promise<{ sites: OsmDiveSiteItem[]; shops: OsmDiveShopItem[]; source: string }> {
   try {
     const res = await fetch(`/api/atlas/osm-sites?lat=${lat}&lng=${lng}&radiusM=${radiusM}`);
     if (res.ok) {
-      const data = (await res.json()) as { sites?: OsmDiveSiteItem[]; source?: string };
+      const data = (await res.json()) as { sites?: OsmDiveSiteItem[]; shops?: OsmDiveShopItem[]; source?: string };
       return {
         sites: data.sites ?? [],
+        shops: data.shops ?? [],
         source: data.source ?? 'OpenStreetMap (ODbL)',
       };
     }
   } catch {}
-  return { sites: [], source: 'OpenStreetMap (오프라인)' };
+  return { sites: [], shops: [], source: 'OpenStreetMap (오프라인)' };
 }

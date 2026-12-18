@@ -37,23 +37,35 @@ const GROUPS = [
 
 const POPULAR_IDS = [
   'jeju',
+  'jeju-marado-hyeongje',
   'bohol-panglao',
+  'anilao',
+  'similan-kohtao',
   'nusa-penida',
   'taiwan-xiaoliuqiu',
   'moalboal',
-  'okinawa-kerama',
+  'okinawa',
   'palau',
+  'maldives',
   'egypt-dahab',
+  'saipan-guam',
+  'komodo',
 ];
 
 function mapRegionToGroup(r: WorldDiveRegion): string {
   if (r.countryCode === 'KR') return 'korea';
   if (['JP', 'TW', 'CN', 'HK'].includes(r.countryCode)) return 'east_asia';
   if (['PH', 'ID', 'MY', 'TH', 'VN', 'MM', 'KH', 'SG', 'TL'].includes(r.countryCode)) return 'sea';
-  if (['PW', 'MP', 'GU', 'FM', 'AU', 'NZ', 'FJ', 'PF', 'PG', 'TO', 'SB', 'VU', 'NC'].includes(r.countryCode) || r.continent === 'Oceania') {
+  if (
+    ['PW', 'MP', 'GU', 'FM', 'AU', 'NZ', 'FJ', 'PF', 'PG', 'TO', 'SB', 'VU', 'NC'].includes(r.countryCode) ||
+    r.continent === 'Oceania'
+  ) {
     return 'oceania';
   }
-  if (['EG', 'MV', 'OM', 'JO', 'SA', 'LK', 'SC', 'MU'].includes(r.countryCode) || r.continent === 'MiddleEast') {
+  if (
+    ['EG', 'MV', 'OM', 'JO', 'SA', 'AE', 'SD', 'LK', 'IN', 'SC', 'MU', 'RE'].includes(r.countryCode) ||
+    r.continent === 'MiddleEast'
+  ) {
     return 'redsea_io';
   }
   if (r.continent === 'Americas') return 'americas';
@@ -82,22 +94,32 @@ export function DestinationPickerModal({
       countryKo: r.countryKo,
       countryCode: r.countryCode,
       groupKey: mapRegionToGroup(r),
-      subLabel: `${r.sites.length}개 포인트`,
+      subLabel: `${r.sites.length}개 포인트 · 리조트 ${r.resorts.length}곳`,
       region: r,
     }));
     if (includeKoreaPools) {
       base.unshift({
         id: 'korea-pool',
-        nameKo: '수도권 잠수풀 (K-26·딥스테이션)',
+        nameKo: '수도권 잠수풀 (K-26 · 딥스테이션)',
         nameEn: 'Korea Dive Pools',
         countryKo: '대한민국',
         countryCode: 'KR',
         groupKey: 'korea',
-        subLabel: '가평 · 용인 · 서울',
+        subLabel: '가평 · 용인 · 성남 · 서울',
       });
     }
     return base;
   }, [includeKoreaPools]);
+
+  const groupCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      popular: (includeKoreaPools ? 1 : 0) + POPULAR_IDS.filter((id) => WORLD_DIVE_REGIONS.some((r) => r.id === id)).length,
+    };
+    for (const o of allOptions) {
+      counts[o.groupKey] = (counts[o.groupKey] ?? 0) + 1;
+    }
+    return counts;
+  }, [allOptions, includeKoreaPools]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -107,7 +129,11 @@ export function DestinationPickerModal({
           o.nameKo.toLowerCase().includes(q) ||
           o.nameEn.toLowerCase().includes(q) ||
           o.countryKo.toLowerCase().includes(q) ||
-          (o.region?.sites.some((s) => s.name.toLowerCase().includes(q)) ?? false),
+          (o.region?.provinceKo?.toLowerCase().includes(q) ?? false) ||
+          (o.region?.sites.some(
+            (s) => s.name.toLowerCase().includes(q) || (s.subZone?.toLowerCase().includes(q) ?? false),
+          ) ?? false) ||
+          (o.region?.resorts.some((res) => res.name.toLowerCase().includes(q)) ?? false),
       );
     }
     if (activeGroup === 'popular') {
@@ -138,7 +164,7 @@ export function DestinationPickerModal({
         style={{
           width: '100%',
           maxWidth: 430,
-          height: '82dvh',
+          height: '85dvh',
           background: '#FFFFFF',
           borderRadius: '24px 24px 0 0',
           display: 'flex',
@@ -156,10 +182,13 @@ export function DestinationPickerModal({
             background: '#FFFFFF',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <AppIcon name="pin" size={18} color="#0D9E88" />
               <strong style={{ fontSize: 16, color: 'var(--c-text)' }}>{title}</strong>
+              <span className="pill" style={{ background: '#EAFAF7', color: '#0D9E88', fontSize: 10.5 }}>
+                전세계 {WORLD_DIVE_REGIONS.length}개 지역
+              </span>
             </div>
             <button
               type="button"
@@ -183,7 +212,7 @@ export function DestinationPickerModal({
             <input
               className="field-input"
               style={{ paddingLeft: 12, paddingRight: 34, minHeight: 40, fontSize: 13 }}
-              placeholder="어느 바다로 떠나시나요? (예: 제주, 보홀, 발리, K-26)"
+              placeholder="국가·섬·포인트·리조트 검색 (예: 문섬, 범섬, 우도, 아닐라오, 시밀란)"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -242,7 +271,7 @@ export function DestinationPickerModal({
           {!query.trim() && (
             <div
               style={{
-                width: 108,
+                width: 112,
                 background: '#F4F8FA',
                 borderRight: '1px solid var(--c-border)',
                 overflowY: 'auto',
@@ -251,6 +280,7 @@ export function DestinationPickerModal({
             >
               {GROUPS.map((g) => {
                 const active = activeGroup === g.key;
+                const count = groupCounts[g.key] ?? 0;
                 return (
                   <button
                     key={g.key}
@@ -259,19 +289,25 @@ export function DestinationPickerModal({
                     style={{
                       width: '100%',
                       minHeight: 48,
-                      padding: '10px 10px',
+                      padding: '9px 9px',
                       border: 'none',
                       borderLeft: active ? '3.5px solid #14C7AB' : '3.5px solid transparent',
                       background: active ? '#FFFFFF' : 'transparent',
                       color: active ? '#0D9E88' : '#536E7A',
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: active ? 900 : 700,
                       textAlign: 'left',
                       cursor: 'pointer',
                       fontFamily: 'inherit',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1,
                     }}
                   >
-                    {g.label}
+                    <span>{g.label}</span>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: active ? '#14C7AB' : '#8CA3AE' }}>
+                      {count}개 지역
+                    </span>
                   </button>
                 );
               })}
@@ -279,10 +315,10 @@ export function DestinationPickerModal({
           )}
 
           {/* Right 2-Column Clean Destination Grid */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: 12, background: '#FFFFFF' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: 11, background: '#FFFFFF' }}>
             {filtered.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '32px 12px', fontSize: 13, color: 'var(--c-text-sub)', fontWeight: 700 }}>
-                검색 결과가 없어요. 다른 지역명으로 찾아보세요.
+                검색 결과가 없어요. 국가명이나 섬·포인트 이름으로 찾아보세요.
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -299,7 +335,7 @@ export function DestinationPickerModal({
                       }}
                       style={{
                         borderRadius: 14,
-                        padding: '11px 10px',
+                        padding: '10px 9px',
                         textAlign: 'left',
                         cursor: 'pointer',
                         fontFamily: 'inherit',
@@ -312,11 +348,11 @@ export function DestinationPickerModal({
                         display: 'flex',
                         flexDirection: 'column',
                         gap: 3,
-                        minHeight: 68,
+                        minHeight: 72,
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                        <span style={{ fontSize: 10.5, fontWeight: 800, color: visited ? '#0D9E88' : 'var(--c-text-sub)' }}>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: visited ? '#0D9E88' : 'var(--c-text-sub)' }}>
                           {opt.countryKo}
                         </span>
                         {visited && (
@@ -334,11 +370,11 @@ export function DestinationPickerModal({
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--c-text)', lineHeight: 1.25 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--c-text)', lineHeight: 1.25 }}>
                         {opt.nameKo}
                       </div>
                       {opt.subLabel && (
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-text-sub)' }}>{opt.subLabel}</div>
+                        <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-text-sub)' }}>{opt.subLabel}</div>
                       )}
                     </button>
                   );

@@ -18,8 +18,10 @@ import {
   getAllBookSpecies,
   getAllThemedMarineBooks,
   getAllUniqueSpecies,
+  getLiveaboardsForRegion,
   getPlanEntitlements,
   getWorldCountries,
+  GLOBAL_LIVEABOARDS,
   MARINE_GUIDE_BOOKS,
   SEED_COMMUNITY_CONTRIBUTIONS,
   SEED_COMPANION_PROFILES,
@@ -257,10 +259,49 @@ describe('Cetaceans Field Guide, Expanded Fish Atlas, Together Community & Freed
     expect(DEFAULT_FREEDIVE_GOALS.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('provides 45+ global dive regions including Taiwan in Asia, 3-tier monthly/annual plans, and plan-separated test accounts', () => {
-    expect(WORLD_DIVE_REGIONS.length).toBeGreaterThanOrEqual(45);
+  it('provides 130+ global dive regions across 65+ countries with zero duplicate IDs, granular Jeju island points, liveaboards, and tour recruitments', () => {
+    expect(WORLD_DIVE_REGIONS.length).toBeGreaterThanOrEqual(130);
+    const uniqueIds = new Set(WORLD_DIVE_REGIONS.map((r) => r.id));
+    expect(uniqueIds.size).toBe(WORLD_DIVE_REGIONS.length);
+    expect(getWorldCountries().length).toBeGreaterThanOrEqual(65);
+
+    const totalSites = WORLD_DIVE_REGIONS.reduce((sum, r) => sum + r.sites.length, 0);
+    const totalResorts = WORLD_DIVE_REGIONS.reduce((sum, r) => sum + r.resorts.length, 0);
+    expect(totalSites).toBeGreaterThanOrEqual(500);
+    expect(totalResorts).toBeGreaterThanOrEqual(450);
+
+    // Granular Jeju Island sub-zones & resorts check
+    const jejuRegions = WORLD_DIVE_REGIONS.filter((r) => r.id.startsWith('jeju'));
+    expect(jejuRegions.length).toBe(4);
+    const jejuSites = jejuRegions.flatMap((r) => r.sites);
+    const jejuResorts = jejuRegions.flatMap((r) => r.resorts);
+    const jejuSubZones = new Set(jejuSites.map((s) => s.subZone).filter(Boolean));
+    expect(jejuSites.length).toBeGreaterThanOrEqual(45);
+    expect(jejuResorts.length).toBeGreaterThanOrEqual(28);
+    expect(jejuSubZones.has('문섬')).toBe(true);
+    expect(jejuSubZones.has('범섬')).toBe(true);
+    expect(jejuSubZones.has('섶섬')).toBe(true);
+    expect(jejuSubZones.has('형제섬')).toBe(true);
+    expect(jejuSubZones.has('마라도')).toBe(true);
+    expect(jejuSubZones.has('우도')).toBe(true);
+    expect(jejuSubZones.has('비양도')).toBe(true);
+    expect(jejuResorts.every((res) => res.mapsQuery.length > 3)).toBe(true);
+
+    // Global Liveaboards check
+    expect(GLOBAL_LIVEABOARDS.length).toBeGreaterThanOrEqual(24);
+    expect(getLiveaboardsForRegion('similan-kohtao').length).toBeGreaterThanOrEqual(1);
+    expect(getLiveaboardsForRegion('tubbataha').length).toBeGreaterThanOrEqual(1);
+    expect(getLiveaboardsForRegion('raja-ampat').length).toBeGreaterThanOrEqual(1);
+    expect(getLiveaboardsForRegion('palau').length).toBeGreaterThanOrEqual(1);
+
+    // Enriched Tour Recruitment posts check (Dec Anilao 3N5D & Feb 2027 Similan Liveaboard)
+    const tourPosts = SEED_TOGETHER_POSTS.filter((p) => p.category === 'lightning');
+    expect(tourPosts.length).toBeGreaterThanOrEqual(15);
+    expect(tourPosts.some((p) => p.regionId === 'anilao' && p.title.includes('3박 5일'))).toBe(true);
+    expect(tourPosts.some((p) => p.regionId === 'similan-kohtao' && p.title.includes('시밀란'))).toBe(true);
+
     const twRegions = WORLD_DIVE_REGIONS.filter((r) => r.countryCode === 'TW');
-    expect(twRegions.length).toBeGreaterThanOrEqual(3);
+    expect(twRegions.length).toBeGreaterThanOrEqual(4);
     expect(twRegions.every((r) => r.continent === 'Asia')).toBe(true);
 
     expect(SUBSCRIPTION_PLAN_TIERS.map((p) => p.tier)).toEqual(['free', 'openwater', 'advanced']);

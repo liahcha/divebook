@@ -8,7 +8,10 @@
     "binding": "ASSETS"
   },
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
   },
   "vars": {
     "FIREBASE_PROJECT_ID": "divebook-83f3a"
